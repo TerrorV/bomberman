@@ -8,9 +8,21 @@ const ROOT = path.join(__dirname, '..', '..');
 const FRAME = 1 / 60;
 const noop = () => {};
 
-function loadGame() {
+function fakeElement() {
+  const listeners = {};
+  return {
+    style: {}, value: '', textContent: '', innerHTML: '', disabled: false,
+    focus: noop,
+    addEventListener: (type, fn) => { listeners[type] = fn; },
+    fire: (type, event = {}) => listeners[type](event),
+  };
+}
+
+function loadGame({ Peer } = {}) {
   const listeners = {};
   const stored = {};
+  const elements = {};
+  const element = id => (elements[id] ??= fakeElement());
   const drawn = [];
   const canvas = { width: 720, height: 624, style: {}, addEventListener: noop };
   const drawing = { canvas, fillText: text => drawn.push(String(text)) };
@@ -20,15 +32,16 @@ function loadGame() {
   const sandbox = {
     console: { log: noop, warn: noop, error: noop },
     performance,
-    setTimeout: noop,
-    clearTimeout: noop,
+    Peer,
+    setTimeout: (fn, ms) => setTimeout(fn, ms).unref(),
+    clearTimeout,
     requestAnimationFrame: noop,
     localStorage: { getItem: key => stored[key] ?? null, setItem: (key, value) => { stored[key] = value; } },
     navigator: { maxTouchPoints: 0 },
     document: {
       body: { style: {}, classList: { add: noop, contains: () => false } },
       querySelectorAll: () => [],
-      getElementById: () => null,
+      getElementById: element,
       addEventListener: noop,
     },
     addEventListener: (type, fn) => (listeners[type] ??= []).push(fn),
@@ -51,6 +64,7 @@ function loadGame() {
     get,
     drawn,
     stored,
+    element,
     blur: () => listeners.blur.forEach(fn => fn()),
     press: code => listeners.keydown.forEach(fn => fn({ code, preventDefault: noop })),
     release: code => listeners.keyup.forEach(fn => fn({ code, preventDefault: noop })),
@@ -86,20 +100,20 @@ function loadGame() {
 function loadOnlinePair() {
   const host = loadGame();
   const client = loadGame();
-  for (const [side, index] of [[host, 0], [client, 1]]) {
-    const network = new (side.get('NetworkManager'))(side.game);
-    Object.assign(network, { isHost: index === 0, localPlayerIndex: index, isConnected: true });
-    side.CONFIG.MULTIPLAYER_MODE = true;
-    side.game.network = network;
-    side.game.localPlayerIndex = index;
-  }
-  host.game.isOnlineHost = true;
-  client.game.isOnlineClient = true;
-  host.game.network.conn = { send: data => client.game.network._handleRawData(data) };
-  client.game.network.conn = { send: data => host.game.network._handleRawData(data) };
-  host.game.start(7);
-  client.game.start(7);
-  host.game.network.startStateSync();
+  const link = (side, other, isHost) => {
+    const network = new (side.get('NetworkManager'))();
+    const conn = { send: data => other.game.network?._handleRawData(data), close: noop };
+    Object.assign(network, { isHost, isConnected: true, conn });
+    side.played = [];
+    for (const name of side.get('SoundFX').EFFECTS) {
+      const soundFX = side.get('soundFX');
+      const original = soundFX[name];
+      soundFX[name] = () => { side.played.push(name); original.call(soundFX); };
+    }
+    side.get('startOnlineGame')(side.game, network, 7);
+  };
+  link(host, client, true);
+  link(client, host, false);
   host.clearArena();
 
   // Advance both sides through the same time at their own frame rates

@@ -1,10 +1,11 @@
 // sound.js - Sound effects via Web Audio API (no external assets needed)
 class SoundFX {
+  static EFFECTS = ['place', 'explosion', 'powerUp', 'kill', 'death'];
+
   constructor() {
     this.ctx = null;
     this.enabled = false;
-    // Online multiplayer: when true, only sounds for local player events play
-    this.isOnlineMode = false;
+    this.onEffect = null; // online host: called with the name of each effect played
   }
 
   init() {
@@ -45,33 +46,33 @@ class SoundFX {
   }
 
   // Short, sharp beep — bomb ticking/placement
-  place(ownerIndex = -1) {
-    if (this.isOnlineMode && ownerIndex !== this.localPlayerIndex) return;
+  place() {
+    this.onEffect?.('place');
     this._play(600, 0.08, 'square', 0.12);
   }
 
   // Explosion — low boom
-  explosion(ownerIndex = -1) {
-    if (this.isOnlineMode && ownerIndex !== this.localPlayerIndex) return;
+  explosion() {
+    this.onEffect?.('explosion');
     this._play(80, 0.3, 'saw', 0.2, 'saw');
   }
 
   // Power-up — cheerful ascending ding
-  powerUp(ownerIndex = -1) {
-    if (this.isOnlineMode && ownerIndex !== this.localPlayerIndex) return;
+  powerUp() {
+    this.onEffect?.('powerUp');
     this._play(523, 0.1, 'sine', 0.12);  // C5
     setTimeout(() => this._play(659, 0.1, 'sine', 0.12), 80);  // E5
   }
 
   // Enemy death — quick pop
-  kill(ownerIndex = -1) {
-    if (this.isOnlineMode && ownerIndex !== this.localPlayerIndex) return;
+  kill() {
+    this.onEffect?.('kill');
     this._play(900, 0.1, 'sine', 0.15);
   }
 
   // Player death — deep thud
-  death(ownerIndex = -1) {
-    if (this.isOnlineMode && ownerIndex !== this.localPlayerIndex) return;
+  death() {
+    this.onEffect?.('death');
     this._play(100, 0.4, 'saw', 0.2, 'saw');
   }
 

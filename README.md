@@ -49,6 +49,11 @@ npm test
 | WASD / Arrow keys | Move |
 | Space | Place bomb (150ms cooldown) |
 | R | Restart (game over / win screen) |
+| Tab | Switch between 1 and 2 players (start screen) |
+| O | Online multiplayer (start screen) |
+
+Two players on one keyboard: player 1 uses WASD + Space, player 2 uses the arrow keys + Enter.
+Online, both players use the single-player controls, and the host restarts after game over.
 
 ## Project Structure
 

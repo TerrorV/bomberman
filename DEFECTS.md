@@ -153,3 +153,23 @@ Recorded 2026-05-12 by Vlad. Do NOT go through the codebase — just track these
 - **Issue:** `player.move()` moved a fixed number of pixels per frame: 2.4× faster at 144 Hz than at 60 Hz.
 - **Severity:** High.
 - **Status:** ✅ **Fixed (2026-12-28).** `PLAYER_SPEED` is now pixels per second (180, the old 60 Hz speed). Frame time is capped at 0.1 s, so returning to a hidden tab no longer skips game time. Tests: `tests/movement.test.js`.
+
+### D20 — Online joiner misses most of the game
+- **Issue:** The host only sent snapshots while `playing`, and without explosions, so the joiner never saw blasts, deaths, level changes or game over. All game sounds were muted for both players.
+- **Severity:** 🔴 Critical.
+- **Status:** ✅ **Fixed (2026-12-28).** The host sends snapshots in every state, including explosions and sounds, 20 times a second; the client glides between them. Tests: `tests/online.test.js`.
+
+### D21 — Online connection problems
+- **Issue:** Disconnects were ignored, a third player with the code replaced the joiner, Enter in the room-code box started a local game, there was no Cancel button while hosting or joining, and host errors were cleared before they could be read.
+- **Severity:** High.
+- **Status:** ✅ **Fixed (2026-12-28).** A lost connection returns the other player to the menu with a message (within about 10 s if the other side just goes silent). Tests: `tests/online.test.js`, `tests/connection-menu.test.js`.
+
+### D22 — Touch controls
+- **Issue:** Online joiners' buttons controlled player 1, the 1P/2P switch registered each tap twice, and local two-player had only one set of buttons.
+- **Severity:** High on phones.
+- **Status:** ✅ **Fixed (2026-12-28).** `Game.setupTouch()` shows one set per player on the device.
+
+### D23 — Smaller gameplay bugs
+- **Issue:** Arrow keys did nothing in single-player; dying could grant or cost bombs; the high score was only saved on restart; power-ups were lost between levels; keys stayed held after switching windows; pickup sparkles were invisible and explosion particles flew off screen.
+- **Severity:** Low to medium.
+- **Status:** ✅ **Fixed (2026-12-28).** Tests: `tests/small-fixes.test.js`.

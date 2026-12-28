@@ -214,6 +214,12 @@ class UI {
     } else {
       ctx.fillText(state.gameState === 'gameover' ? 'GAME OVER' : 'YOU WIN!', canvas.width / 2, canvas.height / 2);
     }
+    ctx.fillStyle = '#f1c40f';
+    ctx.font = '20px Segoe UI, Arial';
+    ctx.fillText(
+      state.isOnlineClient ? 'Waiting for the host to restart...' : 'Press R or tap to play again',
+      canvas.width / 2, canvas.height / 2 + 80
+    );
     this.renderHighScore(state);
   }
 

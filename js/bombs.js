@@ -99,7 +99,10 @@ class Bomb {
 
 // Explosion effect
 class Explosion {
+  static _nextId = 1;
+
   constructor(fireCells, config) {
+    this.id = Explosion._nextId++; // lets an online client recognise explosions it has already shown
     this.fireCells = fireCells;
     this.timer = 1.0; // lives for 1.0s
     this.maxTimer = 1.0;

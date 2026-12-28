@@ -40,7 +40,13 @@ class Game {
     this._levelTransitionStep = 0;
     this._levelTransitionScore = 0;
     this._levelStartScore = 0;
-    this.localPlayerIndex = 0;   // for P2P: which player is local
+
+    // Online play (see online-integration.js)
+    this.network = null;
+    this.connectionUI = null;
+    this.isOnlineHost = false;
+    this.isOnlineClient = false;
+    this.localPlayerIndex = 0;   // which player is on this device
   }
 
   _detectTouch() {
@@ -176,6 +182,10 @@ class Game {
 
   update(dt) {
     dt = Math.min(Math.max(dt, 0), CONFIG.MAX_FRAME_TIME);
+    if (this.isOnlineClient) {
+      this._updateOnlineClient(dt);
+      return;
+    }
     if (this.gameState === 'playing') {
       this._updatePlaying(dt);
     }
@@ -211,6 +221,10 @@ class Game {
       }
     }
     if (this.gameState === 'start') {
+      if (this.connectionUI?.isVisible) {
+        this.inputManager.updateAll();
+        return;
+      }
       // Check key presses BEFORE updateAll() so isPressed() edge detection works
       // Toggle multiplayer mode with Tab
       const anyTab = this.inputManager.playerInputs.some(inp => inp.isPressed('Tab'));
@@ -225,26 +239,37 @@ class Game {
         this._toggleTwoPlayer();
       }
       if (anyO) {
-        console.log('[DEBUG] KeyO pressed. connectionUI exists:', !!this.connectionUI);
-        if (this.connectionUI) {
-          console.log('[DEBUG] Calling connectionUI.show()');
-          this.connectionUI.show();
-        } else {
-          console.error('[DEBUG] connectionUI is NULL - online-integration may not have loaded!');
-        }
+        this.connectionUI?.show();
         return;
       }
       if (anyStart || this._touchTap) { this.start(); this.gameState = 'playing'; this._touchTap = false; }
       return;
     }
     this.inputManager.updateAll();
+    // In every state, so the client also sees deaths, level changes and game over
+    if (this.isOnlineHost) this.network.tick(dt);
+  }
+
+  // The host runs the game; the client sends input and shows the host's snapshots
+  _updateOnlineClient(dt) {
+    const { input } = this.players[this.localPlayerIndex];
+    this.network.sendInput(input.moveDir, input.bombDown);
+    this.network.updateClient(dt);
+
+    // Keep animations moving between snapshots
+    this.bombs.forEach(b => b.update(dt));
+    this.powerups.forEach(p => p.update(dt));
+    this.enemies.forEach(e => { e.blinkTimer += dt; });
+    this.explosions = this.explosions.filter(e => !e.update(dt));
+    this.particles.update(dt);
+
+    this.inputManager.updateAll();
+    this.network.tick(dt); // last: ends the game if the host is gone
   }
 
    _onCanvasTap(x, y) {
-     console.log('[DEBUG] _onCanvasTap called at', x, y, 'gameState:', this.gameState);
      // Ignore canvas taps when connection overlay is visible
      if (this.connectionUI && this.connectionUI.isVisible) {
-       console.log('[DEBUG] _onCanvasTap blocked: connection overlay is visible');
        return;
      }
      if (this.gameState === 'start') {
@@ -263,7 +288,6 @@ class Game {
        // Add 10px padding around the button for a more generous touch target
        const pad = 10;
        if (x >= btnLeft - pad && x <= btnRight + pad && y >= btnTop - pad && y <= btnBottom + pad) {
-         console.log('[DEBUG] _onCanvasTap: online button tapped -> show connection UI');
          if (this.connectionUI) {
            this.connectionUI.show();
          }
@@ -271,12 +295,10 @@ class Game {
        }
        // Upper half of screen (above the title): toggle mode (1P / 2P)
        if (y < canvasH / 2 - 50) {
-         console.log('[DEBUG] _onCanvasTap: upper area tap -> toggle multiplayer mode');
          this._toggleTwoPlayer();
          return;
        }
        // Middle area: start game
-       console.log('[DEBUG] _onCanvasTap: middle area tap -> start game');
        this._touchTap = true;
        return;
      }
@@ -542,15 +564,3 @@ function init() {
 }
 
   window.addEventListener('DOMContentLoaded', init);
-
-  // Hook for online-integration.js to call after game is initialized
-  window.__onlineSetup = function (setupFn) {
-    if (game) {
-      setupFn();
-    } else {
-      // Game not ready yet, wait for init to run
-      document.addEventListener('DOMContentLoaded', () => {
-        setTimeout(setupFn, 10);
-      });
-    }
-  };

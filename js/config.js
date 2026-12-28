@@ -6,6 +6,8 @@ const CONFIG = {
   PLAYER_SPEED: 180, // pixels per second
   PLAYER_SPEED_BOOST: 1.5,
   MAX_FRAME_TIME: 0.1, // seconds; longer pauses (e.g. a hidden tab) are not simulated
+  STATE_INTERVAL: 0.05, // seconds between snapshots from the online host
+  DISCONNECT_TIMEOUT: 10, // seconds without any message before an online game ends
   REMOTE_INPUT_TIMEOUT: 0.25, // seconds before an online player stops if their input stops arriving
   ENEMY_SPEED: 1.5,
   ENEMY_COUNT: 4,
@@ -44,7 +46,6 @@ const CONFIG = {
   // Multiplayer settings
   MAX_PLAYERS: 2,
   MULTIPLAYER_MODE: false,    // local 2-player (same device)
-  ONLINE_MODE: false,        // P2P WebRTC multiplayer
   PLAYER_COLORS: ['#2ecc71', '#3498db'],
   PLAYER_START_POSITIONS: [
     { x: 0, y: 0 },

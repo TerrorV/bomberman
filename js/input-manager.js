@@ -7,6 +7,8 @@ class InputManager {
 
   _bindGlobalListeners() {
     window.addEventListener('keydown', e => {
+      // Keys typed in the online menu are not game input
+      if (e.target?.closest?.('#connection-overlay')) return;
       for (const input of this.playerInputs) {
         input.keys[e.code] = true;
       }
