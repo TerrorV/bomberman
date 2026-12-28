@@ -60,7 +60,7 @@ class PowerUpSystem {
       const angle = Math.random() * Math.PI * 2;
       const speed = 60 + Math.random() * 100;
       this.game.particles.list.push(new Particle(
-        pu.x + 0.5, pu.y + 0.5,
+        pu.gridX + 0.5, pu.gridY + 0.5,
         Math.cos(angle) * speed, Math.sin(angle) * speed,
         colors[pu.type][Math.floor(Math.random() * 3)],
         2 + Math.random() * 3,

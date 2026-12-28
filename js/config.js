@@ -54,6 +54,11 @@ const CONFIG = {
     { up: 'KeyW', down: 'KeyS', left: 'KeyA', right: 'KeyD', bomb: 'Space' },
     { up: 'ArrowUp', down: 'ArrowDown', left: 'ArrowLeft', right: 'ArrowRight', bomb: 'Enter' }
   ],
+  // One player at the keyboard (single-player, or either side of an online game)
+  SOLO_KEYBINDINGS: {
+    up: ['KeyW', 'ArrowUp'], down: ['KeyS', 'ArrowDown'],
+    left: ['KeyA', 'ArrowLeft'], right: ['KeyD', 'ArrowRight'], bomb: 'Space',
+  },
   ENEMY_SPAWNS: [
     { x: 12, y: 2, type: 'roamer' },
     { x: 2, y: 10, type: 'chaser' },

@@ -21,6 +21,13 @@ class InputManager {
         input.keys[e.code] = false;
       }
     });
+
+    // Key releases are not reported while the window is unfocused, so nothing may stay held
+    window.addEventListener('blur', () => {
+      for (const input of this.playerInputs) {
+        input.keys = {};
+      }
+    });
   }
 
   addPlayerInput(keyBindings) {

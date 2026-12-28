@@ -10,6 +10,7 @@ const noop = () => {};
 
 function loadGame() {
   const listeners = {};
+  const stored = {};
   const drawn = [];
   const canvas = { width: 720, height: 624, style: {}, addEventListener: noop };
   const drawing = { canvas, fillText: text => drawn.push(String(text)) };
@@ -22,10 +23,11 @@ function loadGame() {
     setTimeout: noop,
     clearTimeout: noop,
     requestAnimationFrame: noop,
-    localStorage: { getItem: () => null, setItem: noop },
+    localStorage: { getItem: key => stored[key] ?? null, setItem: (key, value) => { stored[key] = value; } },
     navigator: { maxTouchPoints: 0 },
     document: {
-      body: { classList: { add: noop, contains: () => false } },
+      body: { style: {}, classList: { add: noop, contains: () => false } },
+      querySelectorAll: () => [],
       getElementById: () => null,
       addEventListener: noop,
     },
@@ -48,6 +50,8 @@ function loadGame() {
     CONFIG,
     get,
     drawn,
+    stored,
+    blur: () => listeners.blur.forEach(fn => fn()),
     press: code => listeners.keydown.forEach(fn => fn({ code, preventDefault: noop })),
     release: code => listeners.keyup.forEach(fn => fn({ code, preventDefault: noop })),
     run(seconds, dt = FRAME) {

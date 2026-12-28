@@ -29,14 +29,9 @@ class GameStateManager {
 
     for (let i = 0; i < numPlayers; i++) {
       const player = new Player(CONFIG, i);
-      const bindings = CONFIG.PLAYER_KEYBINDINGS[i];
-      player.input = this.game.inputManager.addPlayerInput({
-        up: bindings.up,
-        down: bindings.down,
-        left: bindings.left,
-        right: bindings.right,
-        bomb: bindings.bomb
-      });
+      player.input = this.game.inputManager.addPlayerInput(
+        this.game.isLocalTwoPlayer ? CONFIG.PLAYER_KEYBINDINGS[i] : CONFIG.SOLO_KEYBINDINGS
+      );
       this.game.players.push(player);
     }
 
@@ -63,7 +58,7 @@ class GameStateManager {
     }
 
     // Touch controls
-    this._initTouch();
+    this.game.setupTouch();
   }
 
   gameOver() {
@@ -102,7 +97,7 @@ class GameStateManager {
     this.game.gameState = 'playing';
   }
 
-  /** Start the next level, keeping score, lives and eliminations. */
+  /** Start the next level, keeping score, lives, power-ups and eliminations. */
   advanceLevel() {
     const previousPlayers = this.game.players;
     this.game.level++;
@@ -111,6 +106,8 @@ class GameStateManager {
       const previous = previousPlayers[player.playerIndex];
       player.score = previous.score;
       player.lives = previous.lives;
+      player.fireRange = previous.fireRange;
+      player.bombCount = previous.bombCount;
       player.eliminated = previous.eliminated;
       player.alive = !previous.eliminated;
     }
@@ -130,11 +127,5 @@ class GameStateManager {
     this.game.player.reset();
     this.game.player.invincible = 3;
     this.game.gameState = 'playing';
-  }
-
-  _initTouch() {
-    if (this.game.touchControls && !this.game.touchControls.isShowing()) {
-      this.game.touchControls.show();
-    }
   }
 }

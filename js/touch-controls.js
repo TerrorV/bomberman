@@ -1,31 +1,24 @@
 // touch-controls.js — Virtual D-pad + bomb button overlay for mobile
 
 class TouchControls {
-  // Player-specific key bindings: index 0 = WASD+Space, index 1 = Arrows+Enter
-  static PLAYER_BINDINGS = [
-    { up: 'KeyW', down: 'KeyS', left: 'KeyA', right: 'KeyD', bomb: 'Space' },
-    { up: 'ArrowUp', down: 'ArrowDown', left: 'ArrowLeft', right: 'ArrowRight', bomb: 'Enter' },
-  ];
-
-  constructor(game, canvas, playerIndex) {
+  // playerIndex: the player these buttons control
+  // slot: which on-screen position and key set to use (0 = bottom, 1 = above it)
+  constructor(game, playerIndex, slot) {
     this.game = game;
-    this.canvas = canvas;
-    this.playerIndex = playerIndex !== undefined ? playerIndex : 0;
+    this.playerIndex = playerIndex;
+    this.slot = slot;
     this.els = null;
-    this.buttons = {};
     this.activeKeys = {};
-    this.raf = null;
-    this._bound = this._onFrame.bind(this);
   }
 
   show() {
     if (this.els) return;
 
-    const bindings = TouchControls.PLAYER_BINDINGS[this.playerIndex] || TouchControls.PLAYER_BINDINGS[0];
+    const bindings = CONFIG.PLAYER_KEYBINDINGS[this.slot];
 
     const overlay = document.createElement('div');
     overlay.className = 'touch-overlay';
-    overlay.dataset.player = this.playerIndex;
+    overlay.dataset.player = this.slot;
     overlay.innerHTML = `
       <div class="touch-dpad">
         <button class="dpad-btn up" data-key="${bindings.up}">▲</button>
@@ -98,10 +91,6 @@ class TouchControls {
       this.els = null;
       this.activeKeys = {};
     }
-  }
-
-  _onFrame() {
-    this.raf = requestAnimationFrame(this._bound);
   }
 
   isShowing() {

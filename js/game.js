@@ -33,8 +33,8 @@ class Game {
     this.timer = new Timer(this);
     this.levelSystem = new Level(this);
     this.highScore = this._loadHighScore();
-    this.touchControls = null;
-    this.touchControls2 = null;  // second player touch controls
+    this.isTouchDevice = false;
+    this.touchControls = [];     // one per local player
     this.stateManager = new GameStateManager(this);
     this._levelTimer = 0;
     this._levelTransitionStep = 0;
@@ -46,22 +46,30 @@ class Game {
   _detectTouch() {
     if ('ontouchstart' in window || navigator.maxTouchPoints > 0) {
       document.body.classList.add('touch-device');
-      if (CONFIG.MULTIPLAYER_MODE) {
-        this.touchControls = new TouchControls(this, this.ctx.canvas, 0);
-        this.touchControls2 = new TouchControls(this, this.ctx.canvas, 1);
-      } else {
-        this.touchControls = new TouchControls(this, this.ctx.canvas);
-      }
+      this.isTouchDevice = true;
+      this.setupTouch();
     }
   }
 
-  _initTouch() {
-    if (this.touchControls && !this.touchControls.isShowing()) {
-      this.touchControls.show();
-    }
-    if (this.touchControls2 && !this.touchControls2.isShowing()) {
-      this.touchControls2.show();
-    }
+  // Two players sharing this device, as opposed to single-player or online
+  get isLocalTwoPlayer() {
+    return CONFIG.MULTIPLAYER_MODE && !this.isOnlineHost && !this.isOnlineClient;
+  }
+
+  // Show one set of touch controls per player on this device
+  setupTouch() {
+    if (!this.isTouchDevice) return;
+    const localPlayers = this.isLocalTwoPlayer ? [0, 1] : [this.localPlayerIndex];
+    if (this.touchControls.map(c => c.playerIndex).join() === localPlayers.join()) return;
+    this.touchControls.forEach(c => c.hide());
+    this.touchControls = localPlayers.map((playerIndex, slot) => new TouchControls(this, playerIndex, slot));
+    this.touchControls.forEach(c => c.show());
+    resizeCanvas(this.ctx.canvas);
+  }
+
+  _toggleTwoPlayer() {
+    CONFIG.MULTIPLAYER_MODE = !CONFIG.MULTIPLAYER_MODE;
+    this.setupTouch();
   }
 
   start(mapSeed) { this.stateManager.start(mapSeed); }
@@ -181,17 +189,17 @@ class Game {
         this._handlePlayerDeath();
       }
     }
+    // Save straight away: the player may close the page instead of restarting
+    if (this.gameState === 'gameover' || this.gameState === 'finalWin') this._checkHighScore();
     // Restart on R or tap (mobile)
     const anyRestart = this.inputManager.playerInputs.some(inp => inp.isPressed('KeyR'));
     if ((this.gameState === 'gameover' || this.gameState === 'finalWin') && (anyRestart || this._touchTap)) {
       this._touchTap = false;
-      this._checkHighScore();
       this.start();
     }
     if (this.gameState === 'finalWin') {
       const anyEnter = this.inputManager.playerInputs.some(inp => inp.isPressed('Enter'));
       if (anyEnter) {
-        this._checkHighScore();
         this.start();
       }
     }
@@ -210,11 +218,11 @@ class Game {
       const anyO = this.inputManager.playerInputs.some(inp => inp.isPressed('KeyO'));
       // Start game if any player presses their bomb key or Enter
       const anyStart = this.inputManager.playerInputs.some(
-        inp => inp.isPressed(inp.bindings.bomb) || inp.isPressed('Enter')
+        inp => inp.bombPressed || inp.isPressed('Enter')
       );
       this.inputManager.updateAll();
       if (anyTab) {
-        CONFIG.MULTIPLAYER_MODE = !CONFIG.MULTIPLAYER_MODE;
+        this._toggleTwoPlayer();
       }
       if (anyO) {
         console.log('[DEBUG] KeyO pressed. connectionUI exists:', !!this.connectionUI);
@@ -264,7 +272,7 @@ class Game {
        // Upper half of screen (above the title): toggle mode (1P / 2P)
        if (y < canvasH / 2 - 50) {
          console.log('[DEBUG] _onCanvasTap: upper area tap -> toggle multiplayer mode');
-         CONFIG.MULTIPLAYER_MODE = !CONFIG.MULTIPLAYER_MODE;
+         this._toggleTwoPlayer();
          return;
        }
        // Middle area: start game
@@ -500,8 +508,10 @@ function resizeCanvas(canvas) {
   canvas.width = gw;
   canvas.height = gh;
 
-  const isTouchDevice = document.body.classList.contains('touch-device');
-  const touchOverlayHeight = isTouchDevice ? 150 : 0;
+  // Keep the canvas above the touch controls
+  let touchOverlayHeight = 0;
+  document.querySelectorAll('.touch-overlay').forEach(el => { touchOverlayHeight += el.offsetHeight; });
+  document.body.style.paddingBottom = `${touchOverlayHeight}px`;
   const availableHeight = vh - touchOverlayHeight;
 
   const scaleX = vw / gw;
@@ -516,25 +526,13 @@ function init() {
   const canvas = document.getElementById('gameCanvas');
   game = new Game(canvas);
   game._detectTouch();
-  if (game.touchControls) {
-    game.touchControls.show();
-  }
-  if (game.touchControls2) {
-    game.touchControls2.show();
-  }
   lastTime = performance.now();
   requestAnimationFrame(gameLoop);
 
   resizeCanvas(canvas);
   window.addEventListener('resize', () => resizeCanvas(canvas));
 
-  canvas.addEventListener('touchstart', e => {
-    const touch = e.touches[0] || e.changedTouches[0];
-    const rect = canvas.getBoundingClientRect();
-    const x = (touch.clientX - rect.left) / rect.width * canvas.width;
-    const y = (touch.clientY - rect.top) / rect.height * canvas.height;
-    game._onCanvasTap(x, y);
-  }, { passive: true });
+  // Taps also arrive as clicks, so a separate touch listener would handle them twice
   canvas.addEventListener('click', e => {
     const rect = canvas.getBoundingClientRect();
     const x = (e.clientX - rect.left) / rect.width * canvas.width;

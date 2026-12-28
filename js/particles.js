@@ -9,7 +9,8 @@ class Particle {
   }
   update(dt) {
     this.vy += this.gravity * dt;
-    this.x += this.vx * dt; this.y += this.vy * dt;
+    // Position is in grid cells, velocity in pixels per second
+    this.x += this.vx * dt / CONFIG.CELL_SIZE; this.y += this.vy * dt / CONFIG.CELL_SIZE;
     this.life -= dt;
   }
   alive() { return this.life > 0; }
@@ -33,8 +34,8 @@ class ParticleSystem {
         vx = Math.cos(a) * s; vy = Math.sin(a) * s;
       }
       this.list.push(new Particle(
-        gx + (Math.random() - 0.5) * 0.4,
-        gy + (Math.random() - 0.5) * 0.4,
+        gx + 0.5 + (Math.random() - 0.5) * 0.4,
+        gy + 0.5 + (Math.random() - 0.5) * 0.4,
         vx, vy,
         colors[Math.floor(Math.random() * colors.length)],
         2 + Math.random() * 4,
