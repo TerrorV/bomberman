@@ -37,6 +37,12 @@ cd bomberman && python3 -m http.server 8080
 npx serve bomberman -p 8080
 ```
 
+### Tests
+Needs Node 22 or newer, no packages to install:
+```bash
+npm test
+```
+
 ### Controls
 | Key | Action |
 |-----|--------|

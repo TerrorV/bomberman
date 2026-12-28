@@ -129,3 +129,27 @@ Recorded 2026-05-12 by Vlad. Do NOT go through the codebase — just track these
 - **Status:** ✅ **Fixed (2026-06-02).**
   - Removed duplicate `<script src="js/state-manager.js"></script>` from `index.html`.
   - Moved `this.levelSystem = new Level(this)` initialization before `this.highScore = this._loadHighScore()` in `js/game.js` constructor.
+
+---
+
+## 🐛 New Defects (2026-12-28)
+
+### D16 — Clearing a level freezes the game
+- **Issue:** `timer.js` set `gameState = 'win'` directly, a state nothing handles, so the game stayed on "YOU WIN!". The unused level-advance code would also have reset score and lives, and restarting after game over kept the old level.
+- **Severity:** 🔴 Critical.
+- **Status:** ✅ **Fixed (2026-12-28).** `timer.js` calls `game.win()`. `advanceLevel()` keeps score, lives and eliminations; `start()` always begins at level 1. Tests: `tests/level-progress.test.js`.
+
+### D17 — Two-player game freezes when one player is eliminated
+- **Issue:** `_killPlayer()` marks the player eliminated, but `_handleMultiplayerDeath()` skipped eliminated players and never left the `dying` state.
+- **Severity:** 🔴 Critical.
+- **Status:** ✅ **Fixed (2026-12-28).** Play resumes while anyone is alive. Tests: `tests/elimination.test.js`.
+
+### D18 — Players walk through bombs
+- **Issue:** `_isBlocked()` let everyone pass if any player's full cell-sized box touched the bomb cell, which is always true by the time a player reaches it.
+- **Severity:** High.
+- **Status:** ✅ **Fixed (2026-12-28).** Only a player whose collision body is already on the bomb can move off it. Tests: `tests/bombs.test.js`.
+
+### D19 — Player speed depends on the screen's refresh rate
+- **Issue:** `player.move()` moved a fixed number of pixels per frame: 2.4× faster at 144 Hz than at 60 Hz.
+- **Severity:** High.
+- **Status:** ✅ **Fixed (2026-12-28).** `PLAYER_SPEED` is now pixels per second (180, the old 60 Hz speed). Frame time is capped at 0.1 s, so returning to a hidden tab no longer skips game time. Tests: `tests/movement.test.js`.
