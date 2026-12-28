@@ -69,6 +69,19 @@ class Player {
     return this.config.PLAYER_SPEED;
   }
 
+  // Gap between the edge of the player's cell-sized box and their smaller collision body
+  get _bodyInset() {
+    return this.config.CELL_SIZE * 0.35;
+  }
+
+  // True if the collision body currently covers any part of the grid cell
+  occupiesCell(gx, gy) {
+    const cs = this.config.CELL_SIZE;
+    const r = this._bodyInset;
+    return gx >= Math.floor((this.x + r) / cs) && gx <= Math.floor((this.x + cs - r) / cs) &&
+           gy >= Math.floor((this.y + r) / cs) && gy <= Math.floor((this.y + cs - r) / cs);
+  }
+
   move(dx, dy, map, isBlocked) {
     this._moveDirX = dx;
     this._moveDirY = dy;
@@ -84,7 +97,7 @@ class Player {
     const newX = this.x + dx * speed;
     const newY = this.y + dy * speed;
     const cs = this.config.CELL_SIZE;
-    const r = cs * 0.35; // collision radius
+    const r = this._bodyInset;
 
     // D10: cell is blocked = isBlocked callback OR checkWalk
     const blocked = (gx, gy) => {

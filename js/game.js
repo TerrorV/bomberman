@@ -87,30 +87,11 @@ class Game {
     return null;
   }
 
-  // B5+B6: returns true if a grid cell blocks a player
-  _isBlocked(gx, gy) {
-    // Check bombs - can't walk into a bomb cell
-    for (const bomb of this.bombs) {
-      if (bomb.gridX === gx && bomb.gridY === gy) {
-        // Classic rule: player can exit their own bomb cell but not re-enter
-        // Check if ANY alive player still overlaps this cell
-        let canPass = false;
-        for (const player of this.players) {
-          if (!player.alive) continue;
-          const cs = CONFIG.CELL_SIZE;
-          const pL = player.x, pR = player.x + cs;
-          const pT = player.y, pB = player.y + cs;
-          const bL = gx * cs, bR = (gx + 1) * cs;
-          const bT = gy * cs, bB = (gy + 1) * cs;
-          if (pL < bR && pR > bL && pT < bB && pB > bT) {
-            canPass = true;
-            break;
-          }
-        }
-        if (!canPass) return true;
-        continue; // not blocked by this bomb, keep checking other things
-      }
-    }
+  // B5+B6: returns true if a bomb or enemy in the grid cell blocks this player
+  _isBlocked(gx, gy, player) {
+    // Classic rule: a player standing on a bomb can walk off it, but nobody can walk onto one
+    const hasBomb = this.bombs.some(b => b.gridX === gx && b.gridY === gy);
+    if (hasBomb && !player.occupiesCell(gx, gy)) return true;
     // Check alive enemies
     for (const enemy of this.enemies) {
       if (enemy.alive && enemy.gridX === gx && enemy.gridY === gy) {
@@ -310,7 +291,7 @@ class Game {
         dir = player.input.moveDir;
       }
       if (dir.dx !== 0 || dir.dy !== 0) {
-        player.move(dir.dx, dir.dy, this.mapSystem, (gx, gy) => this._isBlocked(gx, gy));
+        player.move(dir.dx, dir.dy, this.mapSystem, (gx, gy) => this._isBlocked(gx, gy, player));
       }
       // Clear remote move dir after consuming it (remote player stops unless new input arrives)
       if (this.isOnlineHost && player.playerIndex !== this.localPlayerIndex) {
