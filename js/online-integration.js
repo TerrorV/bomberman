@@ -1,13 +1,17 @@
 // online-integration.js - Starts and ends online games
 // Per-frame work is in Game.update(); messages and snapshots are in NetworkManager
 
-function startOnlineGame(game, network, mapSeed) {
+function startOnlineGame(game, network, { mapSeed, playerCount, playerIndex }) {
   network.game = game;
-  network.onDisconnect = () => leaveOnlineGame(game, 'The other player disconnected');
+  network.onPlayerLeft = leaver => game.stateManager.removePlayer(leaver);
+  network.onDisconnect = () => leaveOnlineGame(
+    game, network.isHost ? 'Everyone else disconnected' : 'The host disconnected');
   game.network = network;
   game.isOnlineHost = network.isHost;
   game.isOnlineClient = !network.isHost;
-  game.localPlayerIndex = network.isHost ? 0 : 1;
+  game.localPlayerIndex = playerIndex;
+  game.onlinePlayerCount = playerCount;
+  game.absentPlayers.clear();
   CONFIG.MULTIPLAYER_MODE = true;
   // The client doesn't run the game, so the host tells it which sounds to play
   soundFX.onEffect = network.isHost ? name => network.queueSound(name) : null;
@@ -16,6 +20,7 @@ function startOnlineGame(game, network, mapSeed) {
 
 // Return to the start screen, showing the reason in the online menu
 function leaveOnlineGame(game, message) {
+  game.absentPlayers.clear();
   game.network.onDisconnect = null;
   game.network.disconnect();
   game.network = null;
@@ -35,5 +40,11 @@ function leaveOnlineGame(game, message) {
 window.addEventListener('DOMContentLoaded', () => {
   game.connectionUI = new ConnectionUI();
   game.connectionUI.init();
-  game.connectionUI.onConnected = (network, mapSeed) => startOnlineGame(game, network, mapSeed);
+  game.connectionUI.onConnected = (network, settings) => startOnlineGame(game, network, settings);
+});
+
+// Closing the page tells the others straight away, instead of after the disconnect timeout
+window.addEventListener('pagehide', () => {
+  if (game.network) leaveOnlineGame(game);
+  else if (game.connectionUI?.isVisible) game.connectionUI.hide();
 });

@@ -3,6 +3,7 @@ const CONFIG = {
   COLS: 15,
   ROWS: 13,
   CELL_SIZE: 48,
+  HUD_HEIGHT: 50, // score bar above the board
   PLAYER_SPEED: 180, // pixels per second
   PLAYER_SPEED_BOOST: 1.5,
   MAX_FRAME_TIME: 0.1, // seconds; longer pauses (e.g. a hidden tab) are not simulated
@@ -44,12 +45,16 @@ const CONFIG = {
   WALL_GRID_SPACING: 2, // Every-other-block pattern: walls at positions 1,3,5,7,9,11,13 (classic Bomberman grid)
   START_POS: { x: 0, y: 0 },
   // Multiplayer settings
-  MAX_PLAYERS: 2,
+  MAX_PLAYERS: 4,        // online
+  LOCAL_PLAYERS: 2,      // sharing one device
+  START_PROTECTION: 3,   // seconds without damage at the start of each level
   MULTIPLAYER_MODE: false,    // local 2-player (same device)
-  PLAYER_COLORS: ['#2ecc71', '#3498db'],
+  PLAYER_COLORS: ['#2ecc71', '#3498db', '#f39c12', '#e84393'],
   PLAYER_START_POSITIONS: [
     { x: 0, y: 0 },
-    { x: 14, y: 12 }
+    { x: 14, y: 12 },
+    { x: 14, y: 0 },
+    { x: 0, y: 12 },
   ],
   PLAYER_KEYBINDINGS: [
     { up: 'KeyW', down: 'KeyS', left: 'KeyA', right: 'KeyD', bomb: 'Space' },

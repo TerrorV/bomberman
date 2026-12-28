@@ -46,10 +46,10 @@ class ParticleSystem {
 
   update(dt) { this.list = this.list.filter(p => { p.update(dt); return p.alive(); }); }
 
-  render(ctx, cs) {
+  render(ctx, offsetX, offsetY, cs) {
     for (const p of this.list) {
       ctx.fillStyle = p.color;
-      ctx.fillRect(p.x * cs, p.y * cs, p.size * (p.life / p.maxLife), p.size * (p.life / p.maxLife));
+      ctx.fillRect(offsetX + p.x * cs, offsetY + p.y * cs, p.size * (p.life / p.maxLife), p.size * (p.life / p.maxLife));
     }
   }
 }

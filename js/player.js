@@ -159,6 +159,9 @@ class Player {
 
   render(ctx, offsetX, offsetY) {
     if (!this.alive) return;
+    ctx.save();
+    // Blink while protected
+    if (this.invincible > 0 && Math.floor(this.invincible * 8) % 2) ctx.globalAlpha = 0.4;
     const cs = this.config.CELL_SIZE;
     const cx = offsetX + this.x + cs / 2;
     const cy = offsetY + this.y + cs / 2;
@@ -217,5 +220,6 @@ class Player {
     ctx.font = 'bold 12px monospace';
     ctx.textAlign = 'center';
     ctx.fillText(`${this.playerIndex + 1}`, cx, cy + 5);
+    ctx.restore();
   }
 }

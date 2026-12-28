@@ -65,6 +65,10 @@ function menu(Peer) {
       await settle();
       return ui._network.roomCode;
     },
+    async startOnline() {
+      t.element('btn-start-online').fire('click');
+      await settle();
+    },
     async join(code) {
       t.element('btn-join').fire('click');
       t.element('room-code-input').value = code;
@@ -74,10 +78,17 @@ function menu(Peer) {
   });
 }
 
+const shown = (t, id) => t.element(id).style.display !== 'none';
+
 test('host and join with a room code, using Enter', async () => {
   const Peer = fakePeerJS();
   const [host, client] = [menu(Peer), menu(Peer)];
-  await client.join((await host.host()).toLowerCase());
+  const code = await host.host();
+  assert.equal(shown(host, 'btn-start-online'), false, 'cannot start alone');
+  await client.join(code.toLowerCase());
+  assert.equal(client.status(), "You're in! Waiting for the host to start...");
+  assert.equal(client.game.gameState, 'start');
+  await host.startOnline();
   assert.equal(host.game.gameState, 'playing');
   assert.equal(client.game.gameState, 'playing');
   assert.equal(host.game.isOnlineHost, true);
@@ -85,17 +96,61 @@ test('host and join with a room code, using Enter', async () => {
   assert.equal(client.ui.isVisible, false);
 });
 
-test('a third player is told the room is full and the game carries on', async () => {
+test('four players can join; a fifth is told the room is full', async () => {
   const Peer = fakePeerJS();
-  const [host, client, third] = [menu(Peer), menu(Peer), menu(Peer)];
+  const host = menu(Peer);
+  const clients = [menu(Peer), menu(Peer), menu(Peer)];
+  const code = await host.host();
+  for (const client of clients) await client.join(code);
+  assert.equal(host.element('btn-start-online').textContent, 'Start with 4 players');
+  const fifth = menu(Peer);
+  await fifth.join(code);
+  assert.equal(fifth.status(), 'Error: This room is full');
+  await host.startOnline();
+  const grid = JSON.stringify(host.game.mapSystem.grid);
+  [host, ...clients].forEach((side, i) => {
+    assert.equal(side.game.players.length, 4);
+    assert.equal(side.game.localPlayerIndex, i);
+    assert.equal(JSON.stringify(side.game.mapSystem.grid), grid);
+  });
+});
+
+test('leaving the lobby frees the place and renumbers the others', async () => {
+  const Peer = fakePeerJS();
+  const [host, a, b] = [menu(Peer), menu(Peer), menu(Peer)];
+  const code = await host.host();
+  await a.join(code);
+  await b.join(code);
+  assert.match(b.element('lobby-players').innerHTML, /P3 \(you\)/);
+  a.element('btn-close-connection').fire('click');
+  await settle();
+  assert.match(b.element('lobby-players').innerHTML, /P2 \(you\)/);
+  assert.equal(host.element('btn-start-online').textContent, 'Start with 2 players');
+  await host.startOnline();
+  assert.equal(b.game.localPlayerIndex, 1);
+  assert.equal(b.game.gameState, 'playing');
+});
+
+test('nobody can join once the game has started', async () => {
+  const Peer = fakePeerJS();
+  const [host, client, late] = [menu(Peer), menu(Peer), menu(Peer)];
   const code = await host.host();
   await client.join(code);
-  const { conn } = host.game.network;
-  await third.join(code);
-  assert.equal(third.status(), 'Error: This room already has two players');
-  assert.equal(third.game.gameState, 'start');
-  assert.equal(host.game.network.conn, conn);
+  await host.startOnline();
+  await late.join(code);
+  assert.equal(late.status(), 'Error: This game has already started');
+  assert.equal(late.game.gameState, 'start');
   assert.equal(host.game.gameState, 'playing');
+  assert.equal(host.game.network.links.length, 1);
+});
+
+test('the host cancelling the lobby tells the joiners', async () => {
+  const Peer = fakePeerJS();
+  const [host, client] = [menu(Peer), menu(Peer)];
+  await client.join(await host.host());
+  host.element('btn-close-connection').fire('click');
+  await settle();
+  assert.equal(client.status(), 'Error: The host disconnected');
 });
 
 test('a wrong code shows an error and can be retried', async () => {
@@ -105,6 +160,7 @@ test('a wrong code shows an error and can be retried', async () => {
   await client.join('AAAAAA');
   assert.equal(client.status(), 'Error: Room not found - check the code');
   await client.join(code);
+  await host.startOnline();
   assert.equal(client.game.gameState, 'playing');
 });
 
@@ -124,11 +180,12 @@ test('leaving the page ends the game for the other player', async () => {
   const Peer = fakePeerJS();
   const [host, client] = [menu(Peer), menu(Peer)];
   await client.join(await host.host());
+  await host.startOnline();
   host.game.network.disconnect();
   await settle();
   assert.equal(client.game.gameState, 'start');
   assert.equal(client.ui.isVisible, true);
-  assert.equal(client.status(), 'The other player disconnected');
+  assert.equal(client.status(), 'The host disconnected');
 });
 
 test('keys do not start a local game while the menu is open', () => {

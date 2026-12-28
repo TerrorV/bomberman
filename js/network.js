@@ -17,22 +17,24 @@ class NetworkManager {
   constructor(game = null) {
     this.game = game;
     this.isHost = false;
-    this.isConnected = false;
+    this.started = false; // host: the game has begun, so nobody else can join
     this.roomCode = '';
     this.ping = 0;
 
     // PeerJS
     this.peer = null;
-    this.conn = null;
+    // Open connections as { conn, playerIndex, silentTime }
+    // Host: one per joiner, in player order. Client: just the host.
+    this.links = [];
 
     // Callbacks
-    this.onConnect = null;
-    this.onDisconnect = null;
-    this.onMessage = null; // receives each parsed message
+    this.onLobbyChange = null; // host: someone joined or left before the start
+    this.onPlayerLeft = null;  // host: (playerIndex) left during the game, others remain
+    this.onDisconnect = null;  // nobody left to play with
+    this.onMessage = null;     // receives each parsed message
 
     // Timers, in seconds
     this._pingTimer = 0;
-    this._silentTime = 0;    // since the last message from the other player
     this._stateSendTimer = 0;
 
     // Host: sounds since the last snapshot
@@ -42,6 +44,10 @@ class NetworkManager {
     this._pendingState = null;
     this._interpTimer = 0;
     this._lastExplosionId = 0;
+  }
+
+  get isConnected() {
+    return this.links.length > 0;
   }
 
   // ========== Generate a readable room code ==========
@@ -86,7 +92,7 @@ class NetworkManager {
       // Phones drop the signaling connection when the host switches apps to share the code
       peer.on('disconnected', () => {
         setTimeout(() => {
-          if (this.peer === peer && this.roomCode && !peer.destroyed && !this.isConnected) peer.reconnect();
+          if (this.peer === peer && this.roomCode && !peer.destroyed && !this.started) peer.reconnect();
         }, 1000);
       });
 
@@ -95,15 +101,39 @@ class NetworkManager {
   }
 
   _acceptConnection(conn) {
-    if (this.isConnected) {
-      // The room already has two players: say so instead of replacing the current one
-      conn.on('open', () => {
-        conn.send(JSON.stringify({ type: 'full' }));
+    conn.on('open', () => {
+      const isFull = this.links.length >= CONFIG.MAX_PLAYERS - 1;
+      if (this.started || isFull) {
+        conn.send(JSON.stringify({ type: this.started ? 'started' : 'full' }));
         setTimeout(() => conn.close(), 1000);
-      });
-      return;
+        return;
+      }
+      this._addLink(conn);
+      this._updateLobby();
+    });
+  }
+
+  // Number the joiners and tell everyone who is in
+  _updateLobby() {
+    this.links.forEach((link, i) => { link.playerIndex = i + 1; });
+    const playerCount = this.links.length + 1;
+    for (const link of this.links) {
+      this._sendTo(link, { type: 'lobby', playerCount, playerIndex: link.playerIndex });
     }
-    this._setupConnection(conn);
+    if (this.onLobbyChange) this.onLobbyChange();
+  }
+
+  /** Close the room and start everyone's game. Returns the host's own game settings. */
+  startGame() {
+    this.started = true;
+    const settings = {
+      mapSeed: Math.floor(Math.random() * 2147483647),
+      playerCount: this.links.length + 1,
+    };
+    for (const link of this.links) {
+      this._sendTo(link, { type: 'start', ...settings, playerIndex: link.playerIndex });
+    }
+    return { ...settings, playerIndex: 0 };
   }
 
   // ========== Client: join an existing room ==========
@@ -123,9 +153,9 @@ class NetworkManager {
 
       peer.on('open', () => {
         const conn = peer.connect('bm-' + roomCode, { reliable: true });
-        this._setupConnection(conn);
         conn.on('open', () => {
           clearTimeout(timeout);
+          this._addLink(conn);
           resolve();
         });
         conn.on('error', fail);
@@ -139,47 +169,49 @@ class NetworkManager {
 
   // ========== Connection setup (both sides) ==========
 
-  _setupConnection(conn) {
-    this.conn = conn;
-
-    conn.on('data', (data) => {
-      if (conn === this.conn) this._handleRawData(data);
-    });
-
-    conn.on('open', () => {
-      if (conn !== this.conn) {
-        conn.close(); // another player connected first
-        return;
-      }
-      this.isConnected = true;
-      this._silentTime = 0;
-      if (this.onConnect) this.onConnect();
-    });
-
-    conn.on('close', () => {
-      if (conn === this.conn) this._connectionLost();
-    });
-
+  // conn must be open
+  _addLink(conn) {
+    const link = { conn, playerIndex: 0, silentTime: 0 };
+    this.links.push(link);
+    conn.on('data', data => this._handleRawData(data, link));
+    conn.on('close', () => this._dropLink(link));
     conn.on('error', err => console.error('[Network] Connection error:', err));
   }
 
-  _connectionLost() {
-    if (!this.isConnected) return;
-    this.isConnected = false;
-    if (this.onDisconnect) this.onDisconnect();
+  _dropLink(link) {
+    if (!this.links.includes(link)) return;
+    this.links = this.links.filter(other => other !== link);
+    link.conn.close();
+
+    if (this.isHost && !this.started) {
+      this._updateLobby();
+    } else if (this.isConnected) {
+      if (this.onPlayerLeft) this.onPlayerLeft(link.playerIndex);
+    } else if (this.onDisconnect) {
+      this.onDisconnect();
+    }
   }
 
   // ========== Send / Receive ==========
 
+  _sendTo(link, message) {
+    link.conn.send(JSON.stringify(message));
+  }
+
+  /** Send to everyone connected: all joiners from the host, or the host from a client. */
   sendMessage(message) {
-    if (this.conn && this.isConnected) this.conn.send(JSON.stringify(message));
+    // Two decimals are plenty for positions and timers, and keep snapshots small
+    const text = JSON.stringify(message, (key, value) => (
+      typeof value === 'number' ? Math.round(value * 100) / 100 : value));
+    for (const link of this.links) link.conn.send(text);
   }
 
   sendInput(moveDir, bombDown) {
     this.sendMessage({ type: 'input', moveDir, bombDown });
   }
 
-  _handleRawData(data) {
+  _handleRawData(data, link) {
+    if (!this.links.includes(link)) return;
     let msg;
     try {
       msg = JSON.parse(data);
@@ -187,27 +219,27 @@ class NetworkManager {
       return;
     }
     if (!msg) return;
-    this._silentTime = 0;
+    link.silentTime = 0;
     if (this.onMessage) this.onMessage(msg);
 
     if (msg.type === 'state' && !this.isHost) {
       this._receiveState(msg.data);
     } else if (msg.type === 'input' && this.isHost) {
-      this._applyRemoteInput(msg);
+      this._applyRemoteInput(msg, link.playerIndex);
     } else if (msg.type === 'ping') {
-      this.sendMessage({ type: 'pong', timestamp: msg.timestamp });
+      this._sendTo(link, { type: 'pong', timestamp: msg.timestamp });
     } else if (msg.type === 'pong') {
       this.ping = Math.round(performance.now() - msg.timestamp);
     }
   }
 
-  /** Call once per frame (dt in seconds). May end the game if the other player is gone. */
+  /** Call once per frame (dt in seconds). May end the game if everyone else is gone. */
   tick(dt) {
-    this._silentTime += dt;
-    if (this._silentTime > CONFIG.DISCONNECT_TIMEOUT) {
-      this._connectionLost();
-      return;
+    for (const link of [...this.links]) {
+      link.silentTime += dt;
+      if (link.silentTime > CONFIG.DISCONNECT_TIMEOUT) this._dropLink(link);
     }
+    if (!this.isConnected) return;
 
     this._pingTimer -= dt;
     if (this._pingTimer <= 0) {
@@ -231,8 +263,8 @@ class NetworkManager {
     this._pendingSounds.push(name);
   }
 
-  _applyRemoteInput({ moveDir, bombDown }) {
-    const player = this.game?.players[1];
+  _applyRemoteInput({ moveDir, bombDown }, playerIndex) {
+    const player = this.game?.players[playerIndex];
     if (!player) return;
     // Direction only: the host decides how fast players move
     player._remoteMoveDir = {
@@ -368,11 +400,10 @@ class NetworkManager {
   // ========== Cleanup ==========
 
   disconnect() {
-    const { conn, peer } = this;
-    this.conn = null;
+    const { links, peer } = this;
+    this.links = [];
     this.peer = null;
-    this.isConnected = false;
-    if (conn) conn.close();
+    links.forEach(link => link.conn.close());
     if (peer) peer.destroy();
   }
 }

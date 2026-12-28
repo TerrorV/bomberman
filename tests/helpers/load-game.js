@@ -24,7 +24,7 @@ function loadGame({ Peer } = {}) {
   const elements = {};
   const element = id => (elements[id] ??= fakeElement());
   const drawn = [];
-  const canvas = { width: 720, height: 624, style: {}, addEventListener: noop };
+  const canvas = { width: 720, height: 674, style: {}, addEventListener: noop };
   const drawing = { canvas, fillText: text => drawn.push(String(text)) };
   const ctx = new Proxy(drawing, { get: (target, key) => (key in target ? target[key] : noop) });
   canvas.getContext = () => ctx;
@@ -92,40 +92,58 @@ function loadGame({ Peer } = {}) {
       game.bombs.push(bomb);
       return bomb;
     },
+    // End the protection at the start of a level
+    unprotect: () => game.players.forEach(player => { player.invincible = 0; }),
     killAllEnemies: () => game.enemies.forEach(enemy => { enemy.alive = false; }),
   };
 }
 
-// Host and joiner connected by an in-memory link instead of WebRTC
-function loadOnlinePair() {
-  const host = loadGame();
-  const client = loadGame();
-  const link = (side, other, isHost) => {
+// A host and its joiners, connected by in-memory links instead of WebRTC
+function loadOnlineGame(joiners = 1) {
+  const sides = Array.from({ length: joiners + 1 }, () => loadGame());
+  const [host, ...clients] = sides;
+
+  const connect = (from, to, playerIndex) => {
+    const link = { playerIndex, silentTime: 0 };
+    link.conn = {
+      send(data) {
+        const network = to.game.network;
+        // The receiver's link for the connection this arrived on
+        const reply = network?.links.find(l => l.peerSide === from);
+        if (reply) network._handleRawData(data, reply);
+      },
+      close() {},
+    };
+    link.peerSide = to;
+    return link;
+  };
+
+  sides.forEach((side, playerIndex) => {
+    const isHost = side === host;
     const network = new (side.get('NetworkManager'))();
-    const conn = { send: data => other.game.network?._handleRawData(data), close: noop };
-    Object.assign(network, { isHost, isConnected: true, conn });
+    const links = isHost ? clients.map((c, i) => connect(host, c, i + 1)) : [connect(side, host, 0)];
+    Object.assign(network, { isHost, started: true, links });
     side.played = [];
+    const soundFX = side.get('soundFX');
     for (const name of side.get('SoundFX').EFFECTS) {
-      const soundFX = side.get('soundFX');
       const original = soundFX[name];
       soundFX[name] = () => { side.played.push(name); original.call(soundFX); };
     }
-    side.get('startOnlineGame')(side.game, network, 7);
-  };
-  link(host, client, true);
-  link(client, host, false);
+    side.get('startOnlineGame')(side.game, network, { mapSeed: 7, playerCount: sides.length, playerIndex });
+  });
   host.clearArena();
+  host.unprotect();
 
-  // Advance both sides through the same time at their own frame rates
+  // Advance every side through the same time at their own frame rates
   const run = (seconds, hostHz = 60, clientHz = 60) => {
     let h = 0;
     let c = 0;
     while (h < seconds * hostHz || c < seconds * clientHz) {
-      if (c / clientHz <= h / hostHz) { client.game.update(1 / clientHz); c++; }
+      if (c / clientHz <= h / hostHz) { clients.forEach(client => client.game.update(1 / clientHz)); c++; }
       else { host.game.update(1 / hostHz); h++; }
     }
   };
-  return { host, client, run };
+  return { host, clients, client: clients[0], run };
 }
 
-module.exports = { loadGame, loadOnlinePair };
+module.exports = { loadGame, loadOnlineGame };

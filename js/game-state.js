@@ -22,7 +22,7 @@ class GameStateManager {
 
     // Create players
     this.game.players = [];
-    const numPlayers = CONFIG.MULTIPLAYER_MODE ? CONFIG.MAX_PLAYERS : 1;
+    const numPlayers = this.game.playerCount;
 
     // Clear old inputs to prevent accumulation on restart
     this.game.inputManager.playerInputs = [];
@@ -32,6 +32,11 @@ class GameStateManager {
       player.input = this.game.inputManager.addPlayerInput(
         this.game.isLocalTwoPlayer ? CONFIG.PLAYER_KEYBINDINGS[i] : CONFIG.SOLO_KEYBINDINGS
       );
+      player.invincible = CONFIG.START_PROTECTION;
+      if (this.game.absentPlayers.has(i)) {
+        player.eliminated = true;
+        player.alive = false;
+      }
       this.game.players.push(player);
     }
 
@@ -59,6 +64,17 @@ class GameStateManager {
 
     // Touch controls
     this.game.setupTouch();
+  }
+
+  /** Online host: someone left, so the others carry on without them. */
+  removePlayer(playerIndex) {
+    this.game.absentPlayers.add(playerIndex);
+    const player = this.game.players[playerIndex];
+    player.eliminated = true;
+    player.alive = false;
+    if (this.game.gameState !== 'finalWin' && this.game.players.every(p => p.eliminated)) {
+      this.gameOver();
+    }
   }
 
   gameOver() {

@@ -1,9 +1,9 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { loadOnlinePair } = require('./helpers/load-game');
+const { loadOnlineGame } = require('./helpers/load-game');
 
 test('joiner sees and hears an explosion once', () => {
-  const { host, client, run } = loadOnlinePair();
+  const { host, client, run } = loadOnlineGame();
   host.place(host.game.players[0], 0, 6);
   host.addBomb(6, 0, 0, 0.1);
   run(0.3);
@@ -21,7 +21,7 @@ test('joiner sees and hears an explosion once', () => {
 });
 
 test('joiner sees a death, the respawn and the level change', () => {
-  const { host, client, run } = loadOnlinePair();
+  const { host, client, run } = loadOnlineGame();
   run(0.2);
   host.game.levelSystem._killPlayer(host.game.players[1]);
   run(0.2);
@@ -36,7 +36,7 @@ test('joiner sees a death, the respawn and the level change', () => {
 });
 
 test('joiner sees game over, and the new game when the host restarts', () => {
-  const { host, client, run } = loadOnlinePair();
+  const { host, client, run } = loadOnlineGame();
   run(0.2);
   host.game.timeLeft = 0.05;
   run(0.3);
@@ -54,7 +54,7 @@ test('joiner sees game over, and the new game when the host restarts', () => {
 
 for (const key of ['KeyA', 'ArrowLeft']) {
   test(`joiner can move with ${key}`, () => {
-    const { host, client, run } = loadOnlinePair();
+    const { host, client, run } = loadOnlineGame();
     const { x } = host.game.players[1];
     client.press(key);
     run(0.5);
@@ -64,7 +64,7 @@ for (const key of ['KeyA', 'ArrowLeft']) {
 }
 
 test("joiner's touch buttons control the joiner", () => {
-  const { host, client, run } = loadOnlinePair();
+  const { host, client, run } = loadOnlineGame();
   const { prototype } = client.get('TouchControls');
   prototype.show = prototype.hide = () => {};
   client.game.isTouchDevice = true;
@@ -80,7 +80,7 @@ test("joiner's touch buttons control the joiner", () => {
 });
 
 test('a bomb press shorter than a host frame still places a bomb', () => {
-  const { host, client } = loadOnlinePair();
+  const { host, client } = loadOnlineGame();
   client.game.network.sendInput({ dx: 0, dy: 0 }, true);
   client.game.network.sendInput({ dx: 0, dy: 0 }, false);
   host.game.update(1 / 60);
@@ -89,7 +89,7 @@ test('a bomb press shorter than a host frame still places a bomb', () => {
 });
 
 test('joiner cannot send a faster speed', () => {
-  const { host, client } = loadOnlinePair();
+  const { host, client } = loadOnlineGame();
   const [, p2] = host.game.players;
   const { x } = p2;
   for (const dx of [-50, '-9', null, {}, 'junk']) {
@@ -102,7 +102,7 @@ test('joiner cannot send a faster speed', () => {
 });
 
 test('movement is smooth between snapshots', () => {
-  const { client, run } = loadOnlinePair();
+  const { client, run } = loadOnlineGame();
   client.press('KeyA');
   run(0.3);
   const steps = [];
@@ -115,12 +115,12 @@ test('movement is smooth between snapshots', () => {
 });
 
 for (const [name, drop] of [
-  ['closes the connection', (left, stayed) => stayed.game.network._connectionLost()],
+  ['closes the connection', (left, stayed) => stayed.game.network._dropLink(stayed.game.network.links[0])],
   ['goes silent', (left) => { left.game.update = () => {}; left.game.network._handleRawData = () => {}; }],
 ]) {
   for (const leaver of ['host', 'client']) {
     test(`the other player returns to the menu when the ${leaver} ${name}`, () => {
-      const pair = loadOnlinePair();
+      const pair = loadOnlineGame();
       const stayed = leaver === 'host' ? pair.client : pair.host;
       let message;
       stayed.game.connectionUI = { show: text => { message = text; } };
@@ -129,7 +129,7 @@ for (const [name, drop] of [
       pair.run(11);
       const { game, CONFIG } = stayed;
       assert.equal(game.gameState, 'start');
-      assert.equal(message, 'The other player disconnected');
+      assert.equal(message, leaver === 'host' ? 'The host disconnected' : 'Everyone else disconnected');
       assert.deepEqual(
         [game.network, game.isOnlineHost, game.isOnlineClient, game.localPlayerIndex, CONFIG.MULTIPLAYER_MODE],
         [null, false, false, 0, false]);

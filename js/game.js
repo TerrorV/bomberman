@@ -47,6 +47,8 @@ class Game {
     this.isOnlineHost = false;
     this.isOnlineClient = false;
     this.localPlayerIndex = 0;   // which player is on this device
+    this.onlinePlayerCount = 0;
+    this.absentPlayers = new Set(); // host: indexes of players who left this online game
   }
 
   _detectTouch() {
@@ -60,6 +62,11 @@ class Game {
   // Two players sharing this device, as opposed to single-player or online
   get isLocalTwoPlayer() {
     return CONFIG.MULTIPLAYER_MODE && !this.isOnlineHost && !this.isOnlineClient;
+  }
+
+  get playerCount() {
+    if (this.isOnlineHost || this.isOnlineClient) return this.onlinePlayerCount;
+    return CONFIG.MULTIPLAYER_MODE ? CONFIG.LOCAL_PLAYERS : 1;
   }
 
   // Show one set of touch controls per player on this device
@@ -89,7 +96,7 @@ class Game {
     const canvas = this.ctx.canvas;
     return {
       cx: (canvas.width - cs * CONFIG.COLS) / 2,
-      cy: (canvas.height - cs * CONFIG.ROWS) / 2,
+      cy: CONFIG.HUD_HEIGHT,
       cs,
       canvas,
     };
@@ -153,7 +160,7 @@ class Game {
 
       // Particles
       if (this.gameState === 'playing' || this.gameState === 'dying') {
-        this.particles.render(ctx, cs);
+        this.particles.render(ctx, cx, cy, cs);
       }
 
       // Players - render all
@@ -525,7 +532,7 @@ function resizeCanvas(canvas) {
   const vh = window.innerHeight;
   const cs = CONFIG.CELL_SIZE;
   const gw = cs * CONFIG.COLS;
-  const gh = cs * CONFIG.ROWS;
+  const gh = CONFIG.HUD_HEIGHT + cs * CONFIG.ROWS;
 
   canvas.width = gw;
   canvas.height = gh;

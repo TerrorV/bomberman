@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { loadGame, loadOnlinePair } = require('./helpers/load-game');
+const { loadGame, loadOnlineGame } = require('./helpers/load-game');
 
 test('clearing all enemies shows the transition, then starts the next level', () => {
   const t = loadGame();
@@ -77,6 +77,7 @@ test('losing the last life on the same frame as the last enemy is still game ove
   t.clearArena();
   t.game.lives = 1;
   t.killAllEnemies();
+  t.unprotect();
   t.addBomb(0, 0, 0, 0.001);
   t.run(3);
   assert.equal(t.game.gameState, 'gameover');
@@ -92,7 +93,7 @@ test('clearing the final level shows the completion screen', () => {
 });
 
 test('online joiner sees the extra enemies on the next level', () => {
-  const { host, client, run } = loadOnlinePair();
+  const { host, client, run } = loadOnlineGame();
   run(0.3);
   host.killAllEnemies();
   run(3);

@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { loadGame, loadOnlinePair } = require('./helpers/load-game');
+const { loadGame, loadOnlineGame } = require('./helpers/load-game');
 
 function distanceIn1s(hz, setup = () => {}) {
   const t = loadGame();
@@ -40,7 +40,7 @@ test('a long pause does not skip game time or move the player through walls', ()
 
 for (const [hostHz, clientHz] of [[60, 60], [144, 60], [60, 144], [30, 60]]) {
   test(`online joiner moves at normal speed (host ${hostHz} Hz, joiner ${clientHz} Hz)`, () => {
-    const { host, client, run } = loadOnlinePair();
+    const { host, client, run } = loadOnlineGame();
     const player = host.game.players[1];
     const start = player.x;
     client.press('ArrowLeft');
@@ -53,9 +53,9 @@ for (const [hostHz, clientHz] of [[60, 60], [144, 60], [60, 144], [30, 60]]) {
 test('online joiner stops when they release the key or their input stops arriving', () => {
   for (const stop of [
     ({ client }) => client.release('ArrowLeft'),
-    ({ client }) => { client.game.network.conn = { send() {} }; },
+    ({ client }) => { client.game.network.links[0].conn.send = () => {}; },
   ]) {
-    const pair = loadOnlinePair();
+    const pair = loadOnlineGame();
     pair.client.press('ArrowLeft');
     pair.run(0.3);
     stop(pair);
@@ -67,8 +67,8 @@ test('online joiner stops when they release the key or their input stops arrivin
 });
 
 test("the host's arrow keys do not move the online joiner", () => {
-  const { host, client, run } = loadOnlinePair();
-  client.game.network.conn = { send() {} };
+  const { host, client, run } = loadOnlineGame();
+  client.game.network.links[0].conn.send = () => {};
   const { x } = host.game.players[1];
   host.press('ArrowLeft');
   run(0.5);
