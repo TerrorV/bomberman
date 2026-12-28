@@ -5,7 +5,16 @@ class GameStateManager {
     this.game = game;
   }
 
+  /** Start a new game from level 1. */
   start(mapSeed = null) {
+    this.game.level = 1;
+    this.game.score = 0;
+    this.game.lives = CONFIG.MAX_LIVES;
+    this._startLevel(mapSeed);
+  }
+
+  /** Build the map, players and enemies for the current level. */
+  _startLevel(mapSeed = null) {
     soundFX.init();
 
     // Generate map (use provided seed for online sync, or random)
@@ -32,10 +41,9 @@ class GameStateManager {
     }
 
     // Reset state
-    this.game.score = 0;
+    this.game._levelStartScore = this.game.score;
     this.game.bombCooldown = 0;
     this.game.timeLeft = CONFIG.GAME_TIME;
-    this.game.lives = CONFIG.MAX_LIVES;
     this.game.gameState = 'playing';
     this.game.enemies = [];
     this.game.bombs = [];
@@ -64,10 +72,10 @@ class GameStateManager {
 
   win() {
     if (this.game.level >= CONFIG.MAX_LEVEL) {
-      this.game.gameState = 'gameover';
+      this.game.gameState = 'finalWin';
       return;
     }
-    this.game._levelTransitionScore = this.game.score;
+    this.game._levelTransitionScore = this.game.score - this.game._levelStartScore;
     this.game._levelTimer = CONFIG.LEVEL_TRANSITION_COUNTDOWN;
     this.game._levelTransitionStep = 1;
     this.game.gameState = 'levelwin';
@@ -94,9 +102,18 @@ class GameStateManager {
     this.game.gameState = 'playing';
   }
 
+  /** Start the next level, keeping score, lives and eliminations. */
   advanceLevel() {
+    const previousPlayers = this.game.players;
     this.game.level++;
-    this.start();
+    this._startLevel();
+    for (const player of this.game.players) {
+      const previous = previousPlayers[player.playerIndex];
+      player.score = previous.score;
+      player.lives = previous.lives;
+      player.eliminated = previous.eliminated;
+      player.alive = !previous.eliminated;
+    }
   }
 
   handleDeath() {

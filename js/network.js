@@ -432,17 +432,17 @@ class NetworkManager {
     }
 
     if (state.enemies && g.enemies) {
-      for (let i = 0; i < Math.min(state.enemies.length, g.enemies.length); i++) {
-        const se = state.enemies[i];
-        const local = g.enemies[i];
-        if (local && se) {
-          local.x = se.x;
-          local.y = se.y;
-          local.gridX = se.gridX;
-          local.gridY = se.gridY;
-          local.alive = se.alive;
-        }
-      }
+      // Later levels have more enemies than the client started with
+      g.enemies.length = Math.min(g.enemies.length, state.enemies.length);
+      state.enemies.forEach((se, i) => {
+        const local = g.enemies[i] ??= new Enemy(CONFIG, se.gridX, se.gridY, se.type);
+        local.type = se.type;
+        local.x = se.x;
+        local.y = se.y;
+        local.gridX = se.gridX;
+        local.gridY = se.gridY;
+        local.alive = se.alive;
+      });
     }
 
     if (state.powerups && g.mapSystem) {
@@ -456,6 +456,7 @@ class NetworkManager {
       }
     }
 
+    g.level = state.level;
     g.timeLeft = state.timeLeft;
     if (state.gameState && state.gameState !== 'playing') {
       g.gameState = state.gameState;

@@ -39,6 +39,7 @@ class Game {
     this._levelTimer = 0;
     this._levelTransitionStep = 0;
     this._levelTransitionScore = 0;
+    this._levelStartScore = 0;
     this.localPlayerIndex = 0;   // for P2P: which player is local
   }
 
@@ -216,8 +217,7 @@ class Game {
     if (this.gameState === 'levelwin') {
       this._levelTimer -= dt;
       if (this._levelTimer <= 0) {
-        this.level++;
-        this.start();
+        this.stateManager.advanceLevel();
       }
     }
     if (this.gameState === 'start') {

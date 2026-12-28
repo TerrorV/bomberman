@@ -277,15 +277,24 @@ class UI {
     ctx.font = 'bold 48px Segoe UI, Arial';
     ctx.fillText(`LEVEL ${state.level} CLEARED!`, canvas.width / 2, canvas.height / 2 - 60);
 
-    // Score gained
-    ctx.fillStyle = '#f1c40f';
-    ctx.font = 'bold 28px Segoe UI, Arial';
-    ctx.fillText(`+${state._levelTransitionScore} pts`, canvas.width / 2, canvas.height / 2 - 10);
+    if (CONFIG.MULTIPLAYER_MODE) {
+      // Each player's score
+      ctx.font = 'bold 24px Segoe UI, Arial';
+      state.players.forEach((player, i) => {
+        ctx.fillStyle = CONFIG.PLAYER_COLORS[i];
+        ctx.fillText(`P${i + 1}: ${player.score} pts`, canvas.width / 2, canvas.height / 2 - 10 + i * 34);
+      });
+    } else {
+      // Score gained
+      ctx.fillStyle = '#f1c40f';
+      ctx.font = 'bold 28px Segoe UI, Arial';
+      ctx.fillText(`+${state._levelTransitionScore} pts`, canvas.width / 2, canvas.height / 2 - 10);
 
-    // Total score
-    ctx.fillStyle = '#fff';
-    ctx.font = '22px Segoe UI, Arial';
-    ctx.fillText(`Total: ${state.score}`, canvas.width / 2, canvas.height / 2 + 30);
+      // Total score
+      ctx.fillStyle = '#fff';
+      ctx.font = '22px Segoe UI, Arial';
+      ctx.fillText(`Total: ${state.score}`, canvas.width / 2, canvas.height / 2 + 30);
+    }
 
     // Countdown
     const secs = Math.ceil(state._levelTimer);
