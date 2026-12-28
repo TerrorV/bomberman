@@ -10,6 +10,8 @@ class Player {
     this.eliminated = false;
     this.networkMoveDir = null;
     this.networkBomb = false;
+    this._remoteMoveDir = null; // online host: last direction received for this player
+    this._remoteInputAge = 0;   // seconds since it arrived
     this.reset();
   }
 
@@ -69,7 +71,20 @@ class Player {
     return this.config.PLAYER_SPEED;
   }
 
-  move(dx, dy, map, isBlocked) {
+  // Gap between the edge of the player's cell-sized box and their smaller collision body
+  get _bodyInset() {
+    return this.config.CELL_SIZE * 0.35;
+  }
+
+  // True if the collision body currently covers any part of the grid cell
+  occupiesCell(gx, gy) {
+    const cs = this.config.CELL_SIZE;
+    const r = this._bodyInset;
+    return gx >= Math.floor((this.x + r) / cs) && gx <= Math.floor((this.x + cs - r) / cs) &&
+           gy >= Math.floor((this.y + r) / cs) && gy <= Math.floor((this.y + cs - r) / cs);
+  }
+
+  move(dx, dy, dt, map, isBlocked) {
     this._moveDirX = dx;
     this._moveDirY = dy;
     this._lastMoveDirX = dx;
@@ -80,11 +95,11 @@ class Player {
       dx *= 0.7071;
       dy *= 0.7071;
     }
-    const speed = this.getEffectiveSpeed();
-    const newX = this.x + dx * speed;
-    const newY = this.y + dy * speed;
+    const distance = this.getEffectiveSpeed() * dt;
+    const newX = this.x + dx * distance;
+    const newY = this.y + dy * distance;
     const cs = this.config.CELL_SIZE;
-    const r = cs * 0.35; // collision radius
+    const r = this._bodyInset;
 
     // D10: cell is blocked = isBlocked callback OR checkWalk
     const blocked = (gx, gy) => {
@@ -144,6 +159,9 @@ class Player {
 
   render(ctx, offsetX, offsetY) {
     if (!this.alive) return;
+    ctx.save();
+    // Blink while protected
+    if (this.invincible > 0 && Math.floor(this.invincible * 8) % 2) ctx.globalAlpha = 0.4;
     const cs = this.config.CELL_SIZE;
     const cx = offsetX + this.x + cs / 2;
     const cy = offsetY + this.y + cs / 2;
@@ -202,5 +220,6 @@ class Player {
     ctx.font = 'bold 12px monospace';
     ctx.textAlign = 'center';
     ctx.fillText(`${this.playerIndex + 1}`, cx, cy + 5);
+    ctx.restore();
   }
 }

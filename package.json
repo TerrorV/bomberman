@@ -4,6 +4,7 @@
   "description": "Bomberman clone game",
   "private": true,
   "scripts": {
+    "test": "node --test",
     "build": "echo 'Static site - no build required'"
   }
 }

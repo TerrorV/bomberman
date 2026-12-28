@@ -33,34 +33,56 @@ class Game {
     this.timer = new Timer(this);
     this.levelSystem = new Level(this);
     this.highScore = this._loadHighScore();
-    this.touchControls = null;
-    this.touchControls2 = null;  // second player touch controls
+    this.isTouchDevice = false;
+    this.touchControls = [];     // one per local player
     this.stateManager = new GameStateManager(this);
     this._levelTimer = 0;
     this._levelTransitionStep = 0;
     this._levelTransitionScore = 0;
-    this.localPlayerIndex = 0;   // for P2P: which player is local
+    this._levelStartScore = 0;
+
+    // Online play (see online-integration.js)
+    this.network = null;
+    this.connectionUI = null;
+    this.isOnlineHost = false;
+    this.isOnlineClient = false;
+    this.localPlayerIndex = 0;   // which player is on this device
+    this.onlinePlayerCount = 0;
+    this.absentPlayers = new Set(); // host: indexes of players who left this online game
   }
 
   _detectTouch() {
     if ('ontouchstart' in window || navigator.maxTouchPoints > 0) {
       document.body.classList.add('touch-device');
-      if (CONFIG.MULTIPLAYER_MODE) {
-        this.touchControls = new TouchControls(this, this.ctx.canvas, 0);
-        this.touchControls2 = new TouchControls(this, this.ctx.canvas, 1);
-      } else {
-        this.touchControls = new TouchControls(this, this.ctx.canvas);
-      }
+      this.isTouchDevice = true;
+      this.setupTouch();
     }
   }
 
-  _initTouch() {
-    if (this.touchControls && !this.touchControls.isShowing()) {
-      this.touchControls.show();
-    }
-    if (this.touchControls2 && !this.touchControls2.isShowing()) {
-      this.touchControls2.show();
-    }
+  // Two players sharing this device, as opposed to single-player or online
+  get isLocalTwoPlayer() {
+    return CONFIG.MULTIPLAYER_MODE && !this.isOnlineHost && !this.isOnlineClient;
+  }
+
+  get playerCount() {
+    if (this.isOnlineHost || this.isOnlineClient) return this.onlinePlayerCount;
+    return CONFIG.MULTIPLAYER_MODE ? CONFIG.LOCAL_PLAYERS : 1;
+  }
+
+  // Show one set of touch controls per player on this device
+  setupTouch() {
+    if (!this.isTouchDevice) return;
+    const localPlayers = this.isLocalTwoPlayer ? [0, 1] : [this.localPlayerIndex];
+    if (this.touchControls.map(c => c.playerIndex).join() === localPlayers.join()) return;
+    this.touchControls.forEach(c => c.hide());
+    this.touchControls = localPlayers.map((playerIndex, slot) => new TouchControls(this, playerIndex, slot));
+    this.touchControls.forEach(c => c.show());
+    resizeCanvas(this.ctx.canvas);
+  }
+
+  _toggleTwoPlayer() {
+    CONFIG.MULTIPLAYER_MODE = !CONFIG.MULTIPLAYER_MODE;
+    this.setupTouch();
   }
 
   start(mapSeed) { this.stateManager.start(mapSeed); }
@@ -74,7 +96,7 @@ class Game {
     const canvas = this.ctx.canvas;
     return {
       cx: (canvas.width - cs * CONFIG.COLS) / 2,
-      cy: (canvas.height - cs * CONFIG.ROWS) / 2,
+      cy: CONFIG.HUD_HEIGHT,
       cs,
       canvas,
     };
@@ -86,30 +108,11 @@ class Game {
     return null;
   }
 
-  // B5+B6: returns true if a grid cell blocks a player
-  _isBlocked(gx, gy) {
-    // Check bombs - can't walk into a bomb cell
-    for (const bomb of this.bombs) {
-      if (bomb.gridX === gx && bomb.gridY === gy) {
-        // Classic rule: player can exit their own bomb cell but not re-enter
-        // Check if ANY alive player still overlaps this cell
-        let canPass = false;
-        for (const player of this.players) {
-          if (!player.alive) continue;
-          const cs = CONFIG.CELL_SIZE;
-          const pL = player.x, pR = player.x + cs;
-          const pT = player.y, pB = player.y + cs;
-          const bL = gx * cs, bR = (gx + 1) * cs;
-          const bT = gy * cs, bB = (gy + 1) * cs;
-          if (pL < bR && pR > bL && pT < bB && pB > bT) {
-            canPass = true;
-            break;
-          }
-        }
-        if (!canPass) return true;
-        continue; // not blocked by this bomb, keep checking other things
-      }
-    }
+  // B5+B6: returns true if a bomb or enemy in the grid cell blocks this player
+  _isBlocked(gx, gy, player) {
+    // Classic rule: a player standing on a bomb can walk off it, but nobody can walk onto one
+    const hasBomb = this.bombs.some(b => b.gridX === gx && b.gridY === gy);
+    if (hasBomb && !player.occupiesCell(gx, gy)) return true;
     // Check alive enemies
     for (const enemy of this.enemies) {
       if (enemy.alive && enemy.gridX === gx && enemy.gridY === gy) {
@@ -157,7 +160,7 @@ class Game {
 
       // Particles
       if (this.gameState === 'playing' || this.gameState === 'dying') {
-        this.particles.render(ctx, cs);
+        this.particles.render(ctx, cx, cy, cs);
       }
 
       // Players - render all
@@ -185,6 +188,11 @@ class Game {
   }
 
   update(dt) {
+    dt = Math.min(Math.max(dt, 0), CONFIG.MAX_FRAME_TIME);
+    if (this.isOnlineClient) {
+      this._updateOnlineClient(dt);
+      return;
+    }
     if (this.gameState === 'playing') {
       this._updatePlaying(dt);
     }
@@ -198,17 +206,17 @@ class Game {
         this._handlePlayerDeath();
       }
     }
+    // Save straight away: the player may close the page instead of restarting
+    if (this.gameState === 'gameover' || this.gameState === 'finalWin') this._checkHighScore();
     // Restart on R or tap (mobile)
     const anyRestart = this.inputManager.playerInputs.some(inp => inp.isPressed('KeyR'));
     if ((this.gameState === 'gameover' || this.gameState === 'finalWin') && (anyRestart || this._touchTap)) {
       this._touchTap = false;
-      this._checkHighScore();
       this.start();
     }
     if (this.gameState === 'finalWin') {
       const anyEnter = this.inputManager.playerInputs.some(inp => inp.isPressed('Enter'));
       if (anyEnter) {
-        this._checkHighScore();
         this.start();
       }
     }
@@ -216,11 +224,14 @@ class Game {
     if (this.gameState === 'levelwin') {
       this._levelTimer -= dt;
       if (this._levelTimer <= 0) {
-        this.level++;
-        this.start();
+        this.stateManager.advanceLevel();
       }
     }
     if (this.gameState === 'start') {
+      if (this.connectionUI?.isVisible) {
+        this.inputManager.updateAll();
+        return;
+      }
       // Check key presses BEFORE updateAll() so isPressed() edge detection works
       // Toggle multiplayer mode with Tab
       const anyTab = this.inputManager.playerInputs.some(inp => inp.isPressed('Tab'));
@@ -228,33 +239,44 @@ class Game {
       const anyO = this.inputManager.playerInputs.some(inp => inp.isPressed('KeyO'));
       // Start game if any player presses their bomb key or Enter
       const anyStart = this.inputManager.playerInputs.some(
-        inp => inp.isPressed(inp.bindings.bomb) || inp.isPressed('Enter')
+        inp => inp.bombPressed || inp.isPressed('Enter')
       );
       this.inputManager.updateAll();
       if (anyTab) {
-        CONFIG.MULTIPLAYER_MODE = !CONFIG.MULTIPLAYER_MODE;
+        this._toggleTwoPlayer();
       }
       if (anyO) {
-        console.log('[DEBUG] KeyO pressed. connectionUI exists:', !!this.connectionUI);
-        if (this.connectionUI) {
-          console.log('[DEBUG] Calling connectionUI.show()');
-          this.connectionUI.show();
-        } else {
-          console.error('[DEBUG] connectionUI is NULL - online-integration may not have loaded!');
-        }
+        this.connectionUI?.show();
         return;
       }
       if (anyStart || this._touchTap) { this.start(); this.gameState = 'playing'; this._touchTap = false; }
       return;
     }
     this.inputManager.updateAll();
+    // In every state, so the client also sees deaths, level changes and game over
+    if (this.isOnlineHost) this.network.tick(dt);
+  }
+
+  // The host runs the game; the client sends input and shows the host's snapshots
+  _updateOnlineClient(dt) {
+    const { input } = this.players[this.localPlayerIndex];
+    this.network.sendInput(input.moveDir, input.bombDown);
+    this.network.updateClient(dt);
+
+    // Keep animations moving between snapshots
+    this.bombs.forEach(b => b.update(dt));
+    this.powerups.forEach(p => p.update(dt));
+    this.enemies.forEach(e => { e.blinkTimer += dt; });
+    this.explosions = this.explosions.filter(e => !e.update(dt));
+    this.particles.update(dt);
+
+    this.inputManager.updateAll();
+    this.network.tick(dt); // last: ends the game if the host is gone
   }
 
    _onCanvasTap(x, y) {
-     console.log('[DEBUG] _onCanvasTap called at', x, y, 'gameState:', this.gameState);
      // Ignore canvas taps when connection overlay is visible
      if (this.connectionUI && this.connectionUI.isVisible) {
-       console.log('[DEBUG] _onCanvasTap blocked: connection overlay is visible');
        return;
      }
      if (this.gameState === 'start') {
@@ -273,7 +295,6 @@ class Game {
        // Add 10px padding around the button for a more generous touch target
        const pad = 10;
        if (x >= btnLeft - pad && x <= btnRight + pad && y >= btnTop - pad && y <= btnBottom + pad) {
-         console.log('[DEBUG] _onCanvasTap: online button tapped -> show connection UI');
          if (this.connectionUI) {
            this.connectionUI.show();
          }
@@ -281,12 +302,10 @@ class Game {
        }
        // Upper half of screen (above the title): toggle mode (1P / 2P)
        if (y < canvasH / 2 - 50) {
-         console.log('[DEBUG] _onCanvasTap: upper area tap -> toggle multiplayer mode');
-         CONFIG.MULTIPLAYER_MODE = !CONFIG.MULTIPLAYER_MODE;
+         this._toggleTwoPlayer();
          return;
        }
        // Middle area: start game
-       console.log('[DEBUG] _onCanvasTap: middle area tap -> start game');
        this._touchTap = true;
        return;
      }
@@ -302,19 +321,17 @@ class Game {
     // 1. Each player moves independently
     for (const player of this.players) {
       if (!player.alive) continue;
-      // In host mode, use remote input for remote player if available
       let dir;
-      if (this.isOnlineHost && player.playerIndex !== this.localPlayerIndex && player._remoteMoveDir) {
-        dir = player._remoteMoveDir;
+      if (this.isOnlineHost && player.playerIndex !== this.localPlayerIndex) {
+        // Keep the last remote direction between messages, so speed doesn't depend on message rate
+        player._remoteInputAge += dt;
+        if (player._remoteInputAge > CONFIG.REMOTE_INPUT_TIMEOUT) player._remoteMoveDir = null;
+        dir = player._remoteMoveDir || { dx: 0, dy: 0 };
       } else {
         dir = player.input.moveDir;
       }
       if (dir.dx !== 0 || dir.dy !== 0) {
-        player.move(dir.dx, dir.dy, this.mapSystem, (gx, gy) => this._isBlocked(gx, gy));
-      }
-      // Clear remote move dir after consuming it (remote player stops unless new input arrives)
-      if (this.isOnlineHost && player.playerIndex !== this.localPlayerIndex) {
-        player._remoteMoveDir = null;
+        player.move(dir.dx, dir.dy, dt, this.mapSystem, (gx, gy) => this._isBlocked(gx, gy, player));
       }
     }
 
@@ -515,13 +532,15 @@ function resizeCanvas(canvas) {
   const vh = window.innerHeight;
   const cs = CONFIG.CELL_SIZE;
   const gw = cs * CONFIG.COLS;
-  const gh = cs * CONFIG.ROWS;
+  const gh = CONFIG.HUD_HEIGHT + cs * CONFIG.ROWS;
 
   canvas.width = gw;
   canvas.height = gh;
 
-  const isTouchDevice = document.body.classList.contains('touch-device');
-  const touchOverlayHeight = isTouchDevice ? 150 : 0;
+  // Keep the canvas above the touch controls
+  let touchOverlayHeight = 0;
+  document.querySelectorAll('.touch-overlay').forEach(el => { touchOverlayHeight += el.offsetHeight; });
+  document.body.style.paddingBottom = `${touchOverlayHeight}px`;
   const availableHeight = vh - touchOverlayHeight;
 
   const scaleX = vw / gw;
@@ -536,25 +555,13 @@ function init() {
   const canvas = document.getElementById('gameCanvas');
   game = new Game(canvas);
   game._detectTouch();
-  if (game.touchControls) {
-    game.touchControls.show();
-  }
-  if (game.touchControls2) {
-    game.touchControls2.show();
-  }
   lastTime = performance.now();
   requestAnimationFrame(gameLoop);
 
   resizeCanvas(canvas);
   window.addEventListener('resize', () => resizeCanvas(canvas));
 
-  canvas.addEventListener('touchstart', e => {
-    const touch = e.touches[0] || e.changedTouches[0];
-    const rect = canvas.getBoundingClientRect();
-    const x = (touch.clientX - rect.left) / rect.width * canvas.width;
-    const y = (touch.clientY - rect.top) / rect.height * canvas.height;
-    game._onCanvasTap(x, y);
-  }, { passive: true });
+  // Taps also arrive as clicks, so a separate touch listener would handle them twice
   canvas.addEventListener('click', e => {
     const rect = canvas.getBoundingClientRect();
     const x = (e.clientX - rect.left) / rect.width * canvas.width;
@@ -564,15 +571,3 @@ function init() {
 }
 
   window.addEventListener('DOMContentLoaded', init);
-
-  // Hook for online-integration.js to call after game is initialized
-  window.__onlineSetup = function (setupFn) {
-    if (game) {
-      setupFn();
-    } else {
-      // Game not ready yet, wait for init to run
-      document.addEventListener('DOMContentLoaded', () => {
-        setTimeout(setupFn, 10);
-      });
-    }
-  };

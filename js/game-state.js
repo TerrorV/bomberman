@@ -5,7 +5,16 @@ class GameStateManager {
     this.game = game;
   }
 
+  /** Start a new game from level 1. */
   start(mapSeed = null) {
+    this.game.level = 1;
+    this.game.score = 0;
+    this.game.lives = CONFIG.MAX_LIVES;
+    this._startLevel(mapSeed);
+  }
+
+  /** Build the map, players and enemies for the current level. */
+  _startLevel(mapSeed = null) {
     soundFX.init();
 
     // Generate map (use provided seed for online sync, or random)
@@ -13,29 +22,28 @@ class GameStateManager {
 
     // Create players
     this.game.players = [];
-    const numPlayers = CONFIG.MULTIPLAYER_MODE ? CONFIG.MAX_PLAYERS : 1;
+    const numPlayers = this.game.playerCount;
 
     // Clear old inputs to prevent accumulation on restart
     this.game.inputManager.playerInputs = [];
 
     for (let i = 0; i < numPlayers; i++) {
       const player = new Player(CONFIG, i);
-      const bindings = CONFIG.PLAYER_KEYBINDINGS[i];
-      player.input = this.game.inputManager.addPlayerInput({
-        up: bindings.up,
-        down: bindings.down,
-        left: bindings.left,
-        right: bindings.right,
-        bomb: bindings.bomb
-      });
+      player.input = this.game.inputManager.addPlayerInput(
+        this.game.isLocalTwoPlayer ? CONFIG.PLAYER_KEYBINDINGS[i] : CONFIG.SOLO_KEYBINDINGS
+      );
+      player.invincible = CONFIG.START_PROTECTION;
+      if (this.game.absentPlayers.has(i)) {
+        player.eliminated = true;
+        player.alive = false;
+      }
       this.game.players.push(player);
     }
 
     // Reset state
-    this.game.score = 0;
+    this.game._levelStartScore = this.game.score;
     this.game.bombCooldown = 0;
     this.game.timeLeft = CONFIG.GAME_TIME;
-    this.game.lives = CONFIG.MAX_LIVES;
     this.game.gameState = 'playing';
     this.game.enemies = [];
     this.game.bombs = [];
@@ -55,7 +63,18 @@ class GameStateManager {
     }
 
     // Touch controls
-    this._initTouch();
+    this.game.setupTouch();
+  }
+
+  /** Online host: someone left, so the others carry on without them. */
+  removePlayer(playerIndex) {
+    this.game.absentPlayers.add(playerIndex);
+    const player = this.game.players[playerIndex];
+    player.eliminated = true;
+    player.alive = false;
+    if (this.game.gameState !== 'finalWin' && this.game.players.every(p => p.eliminated)) {
+      this.gameOver();
+    }
   }
 
   gameOver() {
@@ -64,10 +83,10 @@ class GameStateManager {
 
   win() {
     if (this.game.level >= CONFIG.MAX_LEVEL) {
-      this.game.gameState = 'gameover';
+      this.game.gameState = 'finalWin';
       return;
     }
-    this.game._levelTransitionScore = this.game.score;
+    this.game._levelTransitionScore = this.game.score - this.game._levelStartScore;
     this.game._levelTimer = CONFIG.LEVEL_TRANSITION_COUNTDOWN;
     this.game._levelTransitionStep = 1;
     this.game.gameState = 'levelwin';
@@ -94,9 +113,20 @@ class GameStateManager {
     this.game.gameState = 'playing';
   }
 
+  /** Start the next level, keeping score, lives, power-ups and eliminations. */
   advanceLevel() {
+    const previousPlayers = this.game.players;
     this.game.level++;
-    this.start();
+    this._startLevel();
+    for (const player of this.game.players) {
+      const previous = previousPlayers[player.playerIndex];
+      player.score = previous.score;
+      player.lives = previous.lives;
+      player.fireRange = previous.fireRange;
+      player.bombCount = previous.bombCount;
+      player.eliminated = previous.eliminated;
+      player.alive = !previous.eliminated;
+    }
   }
 
   handleDeath() {
@@ -113,11 +143,5 @@ class GameStateManager {
     this.game.player.reset();
     this.game.player.invincible = 3;
     this.game.gameState = 'playing';
-  }
-
-  _initTouch() {
-    if (this.game.touchControls && !this.game.touchControls.isShowing()) {
-      this.game.touchControls.show();
-    }
   }
 }

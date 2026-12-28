@@ -40,49 +40,33 @@ class Level {
       this.game.gameState = 'gameover';
       this.game.player.alive = false;
     } else {
-      // Clear nearby bombs/explosions so player isn't immediately killed again
-      this.game.bombs = this.game.bombs.filter(b => {
-        const d = Math.abs(b.gridX - this.game.player.gridX) + Math.abs(b.gridY - this.game.player.gridY);
-        return d > 2;
-      });
       this.game.explosions = [];
-      // Respawn at start
-      this.game.player.reset();
-      this.game.player.invincible = 3; // 3 seconds invincibility
+      this._respawn(this.game.player);
       this.game.gameState = 'playing';
     }
   }
 
-  _handleMultiplayerDeath() {
-    // In multiplayer, check which player(s) finished their death animation
-    for (const player of this.game.players) {
-      if (!player.alive && !player.eliminated) {
-        // This player finished dying animation
-        if (player.lives > 0) {
-          // Clear nearby bombs
-          this.game.bombs = this.game.bombs.filter(b => {
-            const d = Math.abs(b.gridX - player.gridX) + Math.abs(b.gridY - player.gridY);
-            return d > 2;
-          });
-          this.game.explosions = [];
-          player.reset();
-          player.invincible = 3;
-          // If any player is alive, go back to playing
-          if (this.game.players.some(p => p.alive)) {
-            this.game.gameState = 'playing';
-          }
-        } else {
-          // Player eliminated - permanently dead
-          player.eliminated = true;
-          // Check if all players eliminated
-          if (!this.game.players.some(p => p.alive && !p.eliminated)) {
-            this.game.gameState = 'gameover';
-          } else {
-            this.game.gameState = 'playing';
-          }
-        }
-      }
+  // Send a player back to their start position, clearing bombs around where they died
+  _respawn(player) {
+    this.game.bombs = this.game.bombs.filter(b => {
+      const d = Math.abs(b.gridX - player.gridX) + Math.abs(b.gridY - player.gridY);
+      return d > 2;
+    });
+    player.reset();
+    player.invincible = 3; // seconds
+    // Bombs may have been removed for either player, and the reset player may still have some ticking
+    for (const p of this.game.players) {
+      p.bombsPlaced = this.game.bombs.filter(b => b.ownerIndex === p.playerIndex).length;
     }
+  }
+
+  _handleMultiplayerDeath() {
+    // Death animation finished: respawn anyone with lives left (_killPlayer marks the rest eliminated)
+    this.game.explosions = [];
+    for (const player of this.game.players) {
+      if (!player.alive && !player.eliminated) this._respawn(player);
+    }
+    this.game.gameState = this.game.players.some(p => p.alive) ? 'playing' : 'gameover';
   }
 
   // 3x3 explosion centered on player
@@ -147,18 +131,11 @@ class Level {
       // Multiplayer: decrement this player's lives
       player.lives--;
       if (player.lives <= 0) {
-        // Player eliminated
         player.eliminated = true;
-        // Check if all players eliminated
-        const anyAlive = this.game.players.some(p => p.alive && !p.eliminated);
-        if (!anyAlive) {
-          this.game.gameState = 'gameover';
-        } else {
-          this.game.gameState = 'dying';
-        }
-      } else {
-        this.game.gameState = 'dying';
       }
+      // Not `alive`: a player who died this frame may still have lives left
+      const allEliminated = this.game.players.every(p => p.eliminated);
+      this.game.gameState = allEliminated ? 'gameover' : 'dying';
     } else {
       // Single player: use existing global lives
       this.game.lives--;

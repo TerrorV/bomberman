@@ -3,19 +3,9 @@
 
 class ConnectionUI {
   constructor() {
-    this.overlay = null;
-    this.hostBtn = null;
-    this.joinBtn = null;
-    this.closeBtn = null;
-    this.statusEl = null;
-    this.roomCodeDisplay = null;
-    this.roomCodeInputWrapper = null;
-    this.roomCodeInput = null;
-    this.joinRoomBtn = null;
     this.isVisible = false;
-    this._network = null;
-    this.onConnected = null;
-    this._hostRoomCode = '';
+    this.onConnected = null; // (network, settings) when the host starts the game
+    this._network = null;    // the attempt in progress; anything else has been cancelled
   }
 
   init() {
@@ -28,50 +18,87 @@ class ConnectionUI {
     this.roomCodeInputWrapper = document.getElementById('room-code-input-wrapper');
     this.roomCodeInput = document.getElementById('room-code-input');
     this.joinRoomBtn = document.getElementById('btn-join-room');
+    this.playersEl = document.getElementById('lobby-players');
+    this.startBtn = document.getElementById('btn-start-online');
 
-    if (this.hostBtn) this.hostBtn.addEventListener('click', () => this._startHost());
-    if (this.joinBtn) this.joinBtn.addEventListener('click', () => this._showJoinInput());
-    if (this.closeBtn) this.closeBtn.addEventListener('click', () => this.hide());
-    if (this.joinRoomBtn) this.joinRoomBtn.addEventListener('click', () => this._joinRoom());
+    this.hostBtn.addEventListener('click', () => this._startHost());
+    this.joinBtn.addEventListener('click', () => this._showJoinInput());
+    this.closeBtn.addEventListener('click', () => this.hide());
+    this.joinRoomBtn.addEventListener('click', () => this._joinRoom());
+    this.startBtn.addEventListener('click', () => this._startGame());
+    this.roomCodeInput.addEventListener('keydown', e => {
+      if (e.key === 'Enter' && !this.joinRoomBtn.disabled) this._joinRoom();
+    });
 
     this._resetState();
   }
 
-  show() {
-    if (this.overlay) {
-      this.overlay.style.display = 'flex';
-      this.isVisible = true;
-    }
+  show(message = '') {
+    this.overlay.style.display = 'flex';
+    this.isVisible = true;
     this._resetState();
+    this._setStatus(message);
   }
 
+  /** Close the menu, cancelling any attempt in progress. */
   hide() {
-    if (this.overlay) {
-      this.overlay.style.display = 'none';
-      this.isVisible = false;
-    }
-    this._abortConnection();
+    this._cancelAttempt();
+    this._close();
+  }
+
+  _close() {
+    this.overlay.style.display = 'none';
+    this.isVisible = false;
     this._resetState();
+    document.activeElement?.blur(); // give the keyboard back to the game
   }
 
   _resetState() {
-    if (this.hostBtn) this.hostBtn.style.display = '';
-    if (this.joinBtn) this.joinBtn.style.display = '';
-    if (this.closeBtn) this.closeBtn.style.display = '';
-    if (this.statusEl) this.statusEl.textContent = '';
-    if (this.roomCodeDisplay) this.roomCodeDisplay.style.display = 'none';
-    if (this.roomCodeInputWrapper) this.roomCodeInputWrapper.style.display = 'none';
-    if (this.roomCodeInput) this.roomCodeInput.value = '';
+    this.hostBtn.style.display = '';
+    this.joinBtn.style.display = '';
+    this.roomCodeDisplay.style.display = 'none';
+    this.roomCodeInputWrapper.style.display = 'none';
+    this.roomCodeInput.value = '';
+    this.playersEl.innerHTML = '';
+    this.startBtn.style.display = 'none';
+    this.joinRoomBtn.disabled = false;
+    this._setStatus('');
   }
 
   _hideButtons() {
-    if (this.hostBtn) this.hostBtn.style.display = 'none';
-    if (this.joinBtn) this.joinBtn.style.display = 'none';
-    if (this.closeBtn) this.closeBtn.style.display = 'none';
+    this.hostBtn.style.display = 'none';
+    this.joinBtn.style.display = 'none';
   }
 
   _setStatus(msg) {
-    if (this.statusEl) this.statusEl.textContent = msg;
+    this.statusEl.textContent = msg;
+  }
+
+  // ===== Attempts =====
+
+  _beginAttempt() {
+    this._cancelAttempt();
+    this._network = new NetworkManager();
+    return this._network;
+  }
+
+  _cancelAttempt() {
+    const network = this._network;
+    this._network = null;
+    if (network) network.disconnect();
+  }
+
+  _finish(network, settings) {
+    this._network = null; // now belongs to the game
+    this._close();
+    this.onConnected(network, settings);
+  }
+
+  _renderPlayers(playerCount, playerIndex) {
+    this.playersEl.innerHTML = CONFIG.PLAYER_COLORS.slice(0, playerCount).map((color, i) => (
+      `<span style="display:inline-block;margin:4px;padding:6px 12px;border-radius:6px;font-weight:bold;` +
+      `border:2px solid ${color};color:${color};">P${i + 1}${i === playerIndex ? ' (you)' : ''}</span>`
+    )).join('');
   }
 
   // ===== Host Flow =====
@@ -79,128 +106,97 @@ class ConnectionUI {
   async _startHost() {
     this._hideButtons();
     this._setStatus('Creating room...');
-
-    const network = new NetworkManager();
-    this._network = network;
+    const network = this._beginAttempt();
 
     try {
       const roomCode = await network.startHosting();
-      this._hostRoomCode = roomCode;
-      console.log('[ConnectionUI] Host room code:', roomCode);
+      if (this._network !== network) return;
 
-      if (this.roomCodeDisplay) {
-        this.roomCodeDisplay.style.display = 'block';
-        this.roomCodeDisplay.innerHTML =
-          '<div style="font-size:14px;color:#aaa;margin-bottom:8px;">Your Room Code</div>' +
-          '<div style="font-size:48px;font-weight:bold;letter-spacing:8px;color:#2ecc71;font-family:monospace;">' + roomCode + '</div>' +
-          '<div style="font-size:12px;color:#888;margin-top:8px;">Share this code with your friend</div>';
-      }
-
-      this._setStatus('Waiting for player to join...');
-
-      await new Promise((resolve, reject) => {
-        const timeout = setTimeout(() => reject(new Error('Host timeout')), 60000);
-        network.onConnect = () => {
-          clearTimeout(timeout);
-          resolve();
-        };
-      });
-
-      this._setStatus('Player connected! Starting game...');
-      await this._onNetworkReady(network, true);
+      this.roomCodeDisplay.style.display = 'block';
+      this.roomCodeDisplay.innerHTML =
+        '<div style="font-size:14px;color:#aaa;margin-bottom:8px;">Your Room Code</div>' +
+        '<div style="font-size:48px;font-weight:bold;letter-spacing:8px;color:#2ecc71;font-family:monospace;">' + roomCode + '</div>' +
+        '<div style="font-size:12px;color:#888;margin-top:8px;">Share this code with up to 3 friends</div>';
+      network.onLobbyChange = () => this._renderHostLobby();
+      this._renderHostLobby();
     } catch (err) {
-      console.error('[ConnectionUI] Host error:', err);
-      this._setStatus('Error: ' + err.message);
+      if (this._network !== network) return;
+      this._cancelAttempt();
       this._resetState();
+      this._setStatus('Error: ' + err.message);
     }
+  }
+
+  _renderHostLobby() {
+    const playerCount = this._network.links.length + 1;
+    this._renderPlayers(playerCount, 0);
+    this.startBtn.style.display = playerCount > 1 ? '' : 'none';
+    this.startBtn.textContent = `Start with ${playerCount} players`;
+    this._setStatus(playerCount === 1 ? 'Waiting for players to join...'
+      : playerCount < CONFIG.MAX_PLAYERS ? 'Start now, or wait for more players' : 'Everyone is in!');
+  }
+
+  _startGame() {
+    const network = this._network;
+    if (!network?.isConnected) return;
+    this._finish(network, network.startGame());
   }
 
   // ===== Join Flow =====
 
   _showJoinInput() {
     this._hideButtons();
-    if (this.roomCodeInputWrapper) {
-      this.roomCodeInputWrapper.style.display = 'block';
-      this.roomCodeInput.focus();
-    }
+    this.roomCodeInputWrapper.style.display = 'block';
+    this.roomCodeInput.focus();
     this._setStatus('Enter the room code from the host');
   }
 
   async _joinRoom() {
-    const code = (this.roomCodeInput?.value || '').trim().toUpperCase();
-    if (code.length < 4) {
-      this._setStatus('Please enter a valid room code');
+    const code = this.roomCodeInput.value.trim().toUpperCase();
+    if (code.length !== 6) {
+      this._setStatus('Please enter the 6-character room code');
       return;
     }
 
     this._setStatus('Connecting to room ' + code + '...');
-    if (this.joinRoomBtn) this.joinRoomBtn.disabled = true;
-
-    const network = new NetworkManager();
-    this._network = network;
+    this.joinRoomBtn.disabled = true;
+    const network = this._beginAttempt();
 
     try {
       await network.joinRoom(code);
-      this._setStatus('Connected! Starting game...');
-      await this._onNetworkReady(network, false);
+      if (this._network !== network) return;
+      const settings = await this._waitForStart(network);
+      if (this._network !== network) return;
+      this._finish(network, settings);
     } catch (err) {
-      console.error('[ConnectionUI] Join error:', err);
+      if (this._network !== network) return;
+      this._cancelAttempt();
+      this._resetState();
+      this._showJoinInput();
+      this.roomCodeInput.value = code;
       this._setStatus('Error: ' + err.message);
-      if (this.joinRoomBtn) this.joinRoomBtn.disabled = false;
     }
   }
 
-  // ===== Network Ready (both sides) =====
-
-  async _onNetworkReady(network, isHost) {
-    // Do NOT abort — this is our active connection
-    this._network = network;
-
-    if (this.overlay) {
-      this.overlay.style.display = 'none';
-      this.isVisible = false;
-    }
-
-    // Host generates map seed
-    let mapSeed = null;
-    if (isHost) {
-      mapSeed = Math.floor(Math.random() * 2147483647);
-      network.send(JSON.stringify({ type: 'seed', value: mapSeed }));
-    } else {
-      mapSeed = await new Promise((resolve, reject) => {
-        const timeout = setTimeout(() => reject(new Error('Seed timeout')), 10000);
-        const origOnMessage = network.onMessage;
-        network.onMessage = (data) => {
-          let msg;
-          try { msg = JSON.parse(data); } catch (e) { return; }
-          if (msg.type === 'seed') {
-            clearTimeout(timeout);
-            network.onMessage = origOnMessage;
-            resolve(msg.value);
-          }
-        };
-      });
-    }
-
-    if (this.onConnected) {
-      this.onConnected(network, mapSeed);
-    }
+  // The host's lobby updates arrive until it starts the game, or it turns us away
+  _waitForStart(network) {
+    return new Promise((resolve, reject) => {
+      const settle = (fn, value) => {
+        network.onMessage = null;
+        network.onDisconnect = null;
+        fn(value);
+      };
+      network.onMessage = (msg) => {
+        if (msg.type === 'lobby') {
+          this.roomCodeInputWrapper.style.display = 'none';
+          this._renderPlayers(msg.playerCount, msg.playerIndex);
+          this._setStatus("You're in! Waiting for the host to start...");
+        }
+        if (msg.type === 'start') settle(resolve, msg);
+        if (msg.type === 'full') settle(reject, new Error('This room is full'));
+        if (msg.type === 'started') settle(reject, new Error('This game has already started'));
+      };
+      network.onDisconnect = () => settle(reject, new Error('The host disconnected'));
+    });
   }
-
-  // ===== Cleanup =====
-
-  _abortConnection() {
-    if (this._network) {
-      this._network.disconnect();
-      this._network = null;
-    }
-  }
-}
-
-let connectionUI = null;
-
-function initConnectionUI() {
-  connectionUI = new ConnectionUI();
-  connectionUI.init();
-  return connectionUI;
 }

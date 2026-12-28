@@ -7,6 +7,8 @@ class InputManager {
 
   _bindGlobalListeners() {
     window.addEventListener('keydown', e => {
+      // Keys typed in the online menu are not game input
+      if (e.target?.closest?.('#connection-overlay')) return;
       for (const input of this.playerInputs) {
         input.keys[e.code] = true;
       }
@@ -19,6 +21,13 @@ class InputManager {
     window.addEventListener('keyup', e => {
       for (const input of this.playerInputs) {
         input.keys[e.code] = false;
+      }
+    });
+
+    // Key releases are not reported while the window is unfocused, so nothing may stay held
+    window.addEventListener('blur', () => {
+      for (const input of this.playerInputs) {
+        input.keys = {};
       }
     });
   }

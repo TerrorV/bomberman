@@ -8,7 +8,7 @@ class UI {
 
   // --- HUD ---
   renderHUD(state) {
-    if (state.gameState !== 'playing') return;
+    if (!state.mapSystem) return;
 
     if (CONFIG.MULTIPLAYER_MODE) {
       this._renderMultiplayerHUD(state);
@@ -21,17 +21,16 @@ class UI {
     const ctx = this.ctx;
     const fontSize = 18;
     ctx.font = `bold ${fontSize}px Segoe UI, Arial`;
-    ctx.textBaseline = 'top';
+    ctx.textBaseline = 'middle';
+    const y = CONFIG.HUD_HEIGHT / 2;
 
     // Score (top-left)
     ctx.fillStyle = '#fff';
     ctx.textAlign = 'left';
-    ctx.fillText(`Score: ${state.score}`, 16, 16);
+    ctx.fillText(`Score: ${state.score}`, 16, y);
 
     // Right-side stats
     ctx.textAlign = 'right';
-    const statsY = 16;
-    let statsX = this.canvas.width - 16;
     let statsArr = [
       `🔥 ${state.player.fireRange}/${CONFIG.FIRE_RANGE_MAX}`,
       `💣 ${state.player.bombsPlaced}/${state.player.bombCount}`,
@@ -42,24 +41,31 @@ class UI {
       statsArr.push(`👾 ${state.enemies.filter(e => e.alive).length}`);
     }
     statsArr.push(state.lives > 0 ? '❤️'.repeat(state.lives) : '');
-    ctx.fillText(statsArr.filter(Boolean).join(' '), statsX, statsY);
+    ctx.fillText(statsArr.filter(Boolean).join(' '), this.canvas.width - 16, y);
 
-    // Timer with urgency coloring
+    this._renderTimer(state, this.canvas.width / 2 - 60);
+  }
+
+  // Timer with urgency coloring
+  _renderTimer(state, x) {
+    const ctx = this.ctx;
     const mins = Math.floor(state.timeLeft / 60);
     const secs = Math.floor(state.timeLeft) % 60;
-    const timeStr = `${mins}:${secs.toString().padStart(2, '0')}`;
     const urgent = state.timeLeft <= 30;
     ctx.fillStyle = urgent ? '#e74c3c' : '#fff';
-    ctx.font = urgent ? `bold ${fontSize + 4}px Segoe UI, Arial` : `bold ${fontSize}px Segoe UI, Arial`;
-    ctx.textAlign = 'right';
-    ctx.fillText(timeStr, statsX, statsY + 30);
+    ctx.font = `bold ${urgent ? 22 : 18}px Segoe UI, Arial`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(`${mins}:${secs.toString().padStart(2, '0')}`, x, CONFIG.HUD_HEIGHT / 2);
   }
 
   _renderMultiplayerHUD(state) {
     const ctx = this.ctx;
     const canvas = this.canvas;
     const numPlayers = state.players.length;
-    const sectionWidth = canvas.width / numPlayers;
+    const timerWidth = 80;
+    const sectionWidth = (canvas.width - timerWidth) / numPlayers;
+    ctx.textBaseline = 'middle';
 
     // Top bar background
     ctx.fillStyle = 'rgba(0,0,0,0.6)';
@@ -87,7 +93,8 @@ class UI {
       ctx.fillStyle = CONFIG.PLAYER_COLORS[i];
       ctx.font = 'bold 14px monospace';
       ctx.textAlign = 'left';
-      const label = player.eliminated ? `P${i + 1} ✗` : `P${i + 1}`;
+      const you = state.network && i === state.localPlayerIndex ? ' (you)' : '';
+      const label = `P${i + 1}${you}${player.eliminated ? ' ✗' : ''}`;
       ctx.fillText(label, x + 4, 12);
 
       // Score
@@ -99,17 +106,7 @@ class UI {
       ctx.fillText(`Lives: ${player.lives || 0}`, x + 4, 42);
     }
 
-    // Timer centered at bottom
-    const fontSize = 18;
-    const mins = Math.floor(state.timeLeft / 60);
-    const secs = Math.floor(state.timeLeft) % 60;
-    const timeStr = `${mins}:${secs.toString().padStart(2, '0')}`;
-    const urgent = state.timeLeft <= 30;
-    ctx.fillStyle = urgent ? '#e74c3c' : '#fff';
-    ctx.font = urgent ? `bold ${fontSize + 4}px Segoe UI, Arial` : `bold ${fontSize}px Segoe UI, Arial`;
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'bottom';
-    ctx.fillText(timeStr, canvas.width / 2, canvas.height - 8);
+    this._renderTimer(state, canvas.width - timerWidth / 2);
   }
 
   // --- Start screen ---
@@ -189,6 +186,8 @@ class UI {
     if (state.gameState !== 'gameover' && state.gameState !== 'win') return;
     const ctx = this.ctx;
     const canvas = this.canvas;
+    ctx.fillStyle = 'rgba(0,0,0,0.65)';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
     ctx.fillStyle = '#fff';
     ctx.font = 'bold 36px Segoe UI, Arial';
     ctx.textAlign = 'center';
@@ -214,6 +213,12 @@ class UI {
     } else {
       ctx.fillText(state.gameState === 'gameover' ? 'GAME OVER' : 'YOU WIN!', canvas.width / 2, canvas.height / 2);
     }
+    ctx.fillStyle = '#f1c40f';
+    ctx.font = '20px Segoe UI, Arial';
+    ctx.fillText(
+      state.isOnlineClient ? 'Waiting for the host to restart...' : 'Press R or tap to play again',
+      canvas.width / 2, canvas.height / 2 + Math.max(80, state.players.length * 30 + 20)
+    );
     this.renderHighScore(state);
   }
 
@@ -277,21 +282,30 @@ class UI {
     ctx.font = 'bold 48px Segoe UI, Arial';
     ctx.fillText(`LEVEL ${state.level} CLEARED!`, canvas.width / 2, canvas.height / 2 - 60);
 
-    // Score gained
-    ctx.fillStyle = '#f1c40f';
-    ctx.font = 'bold 28px Segoe UI, Arial';
-    ctx.fillText(`+${state._levelTransitionScore} pts`, canvas.width / 2, canvas.height / 2 - 10);
+    if (CONFIG.MULTIPLAYER_MODE) {
+      // Each player's score
+      ctx.font = 'bold 24px Segoe UI, Arial';
+      state.players.forEach((player, i) => {
+        ctx.fillStyle = CONFIG.PLAYER_COLORS[i];
+        ctx.fillText(`P${i + 1}: ${player.score} pts`, canvas.width / 2, canvas.height / 2 - 10 + i * 34);
+      });
+    } else {
+      // Score gained
+      ctx.fillStyle = '#f1c40f';
+      ctx.font = 'bold 28px Segoe UI, Arial';
+      ctx.fillText(`+${state._levelTransitionScore} pts`, canvas.width / 2, canvas.height / 2 - 10);
 
-    // Total score
-    ctx.fillStyle = '#fff';
-    ctx.font = '22px Segoe UI, Arial';
-    ctx.fillText(`Total: ${state.score}`, canvas.width / 2, canvas.height / 2 + 30);
+      // Total score
+      ctx.fillStyle = '#fff';
+      ctx.font = '22px Segoe UI, Arial';
+      ctx.fillText(`Total: ${state.score}`, canvas.width / 2, canvas.height / 2 + 30);
+    }
 
     // Countdown
     const secs = Math.ceil(state._levelTimer);
     ctx.fillStyle = '#bbb';
     ctx.font = '18px Segoe UI, Arial';
-    ctx.fillText(`Next level in ${secs}s...`, canvas.width / 2, canvas.height / 2 + 70);
+    ctx.fillText(`Next level in ${secs}s...`, canvas.width / 2, canvas.height / 2 + Math.max(70, state.players.length * 34 + 10));
   }
 
   // --- High score ---

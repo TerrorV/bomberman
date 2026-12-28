@@ -37,12 +37,27 @@ cd bomberman && python3 -m http.server 8080
 npx serve bomberman -p 8080
 ```
 
+### Tests
+Needs Node 22 or newer, no packages to install:
+```bash
+npm test
+```
+
 ### Controls
 | Key | Action |
 |-----|--------|
 | WASD / Arrow keys | Move |
 | Space | Place bomb (150ms cooldown) |
 | R | Restart (game over / win screen) |
+| Tab | Switch between 1 and 2 players (start screen) |
+| O | Online multiplayer (start screen) |
+
+Two players on one keyboard: player 1 uses WASD + Space, player 2 uses the arrow keys + Enter.
+
+### Online multiplayer
+2 to 4 players, each on their own device. One player picks **Host Game** and shares the room code; the others pick **Join Game**. The host starts when everyone is in, and restarts after game over.
+
+Everyone uses the single-player controls. If a joiner leaves, the others keep playing; the game runs on the host's device, so it ends if the host leaves. Nobody can join a game that has already started.
 
 ## Project Structure
 

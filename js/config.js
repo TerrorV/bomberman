@@ -3,8 +3,13 @@ const CONFIG = {
   COLS: 15,
   ROWS: 13,
   CELL_SIZE: 48,
-  PLAYER_SPEED: 3,
+  HUD_HEIGHT: 50, // score bar above the board
+  PLAYER_SPEED: 180, // pixels per second
   PLAYER_SPEED_BOOST: 1.5,
+  MAX_FRAME_TIME: 0.1, // seconds; longer pauses (e.g. a hidden tab) are not simulated
+  STATE_INTERVAL: 0.05, // seconds between snapshots from the online host
+  DISCONNECT_TIMEOUT: 10, // seconds without any message before an online game ends
+  REMOTE_INPUT_TIMEOUT: 0.25, // seconds before an online player stops if their input stops arriving
   ENEMY_SPEED: 1.5,
   ENEMY_COUNT: 4,
   MAX_ENEMY_COUNT: 20,
@@ -40,18 +45,26 @@ const CONFIG = {
   WALL_GRID_SPACING: 2, // Every-other-block pattern: walls at positions 1,3,5,7,9,11,13 (classic Bomberman grid)
   START_POS: { x: 0, y: 0 },
   // Multiplayer settings
-  MAX_PLAYERS: 2,
+  MAX_PLAYERS: 4,        // online
+  LOCAL_PLAYERS: 2,      // sharing one device
+  START_PROTECTION: 3,   // seconds without damage at the start of each level
   MULTIPLAYER_MODE: false,    // local 2-player (same device)
-  ONLINE_MODE: false,        // P2P WebRTC multiplayer
-  PLAYER_COLORS: ['#2ecc71', '#3498db'],
+  PLAYER_COLORS: ['#2ecc71', '#3498db', '#f39c12', '#e84393'],
   PLAYER_START_POSITIONS: [
     { x: 0, y: 0 },
-    { x: 14, y: 12 }
+    { x: 14, y: 12 },
+    { x: 14, y: 0 },
+    { x: 0, y: 12 },
   ],
   PLAYER_KEYBINDINGS: [
     { up: 'KeyW', down: 'KeyS', left: 'KeyA', right: 'KeyD', bomb: 'Space' },
     { up: 'ArrowUp', down: 'ArrowDown', left: 'ArrowLeft', right: 'ArrowRight', bomb: 'Enter' }
   ],
+  // One player at the keyboard (single-player, or either side of an online game)
+  SOLO_KEYBINDINGS: {
+    up: ['KeyW', 'ArrowUp'], down: ['KeyS', 'ArrowDown'],
+    left: ['KeyA', 'ArrowLeft'], right: ['KeyD', 'ArrowRight'], bomb: 'Space',
+  },
   ENEMY_SPAWNS: [
     { x: 12, y: 2, type: 'roamer' },
     { x: 2, y: 10, type: 'chaser' },
