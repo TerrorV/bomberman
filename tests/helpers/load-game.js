@@ -99,7 +99,7 @@ function loadGame({ Peer } = {}) {
 }
 
 // A host and its joiners, connected by in-memory links instead of WebRTC
-function loadOnlineGame(joiners = 1) {
+function loadOnlineGame(joiners = 1, { battle = false } = {}) {
   const sides = Array.from({ length: joiners + 1 }, () => loadGame());
   const [host, ...clients] = sides;
 
@@ -129,7 +129,7 @@ function loadOnlineGame(joiners = 1) {
       const original = soundFX[name];
       soundFX[name] = () => { side.played.push(name); original.call(soundFX); };
     }
-    side.get('startOnlineGame')(side.game, network, { mapSeed: 7, playerCount: sides.length, playerIndex });
+    side.get('startOnlineGame')(side.game, network, { mapSeed: 7, playerCount: sides.length, playerIndex, battle });
   });
   host.clearArena();
   host.unprotect();

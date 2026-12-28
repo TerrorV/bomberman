@@ -8,6 +8,7 @@ class Player {
     this.score = 0;
     this.lives = config.MAX_LIVES;
     this.eliminated = false;
+    this.wins = 0; // battle rounds won
     this.networkMoveDir = null;
     this.networkBomb = false;
     this._remoteMoveDir = null; // online host: last direction received for this player

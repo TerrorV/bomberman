@@ -1,7 +1,7 @@
 // online-integration.js - Starts and ends online games
 // Per-frame work is in Game.update(); messages and snapshots are in NetworkManager
 
-function startOnlineGame(game, network, { mapSeed, playerCount, playerIndex }) {
+function startOnlineGame(game, network, { mapSeed, playerCount, playerIndex, battle }) {
   network.game = game;
   network.onPlayerLeft = leaver => game.stateManager.removePlayer(leaver);
   network.onDisconnect = () => leaveOnlineGame(
@@ -13,6 +13,7 @@ function startOnlineGame(game, network, { mapSeed, playerCount, playerIndex }) {
   game.onlinePlayerCount = playerCount;
   game.absentPlayers.clear();
   CONFIG.MULTIPLAYER_MODE = true;
+  game.battle = battle;
   // The client doesn't run the game, so the host tells it which sounds to play
   soundFX.onEffect = network.isHost ? name => network.queueSound(name) : null;
   game.start(mapSeed);
@@ -28,6 +29,7 @@ function leaveOnlineGame(game, message) {
   game.isOnlineClient = false;
   game.localPlayerIndex = 0;
   CONFIG.MULTIPLAYER_MODE = false;
+  game.battle = false;
   soundFX.onEffect = null;
   game.mapSystem = null;
   game.gameState = 'start';

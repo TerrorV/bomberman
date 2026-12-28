@@ -123,6 +123,12 @@ class Level {
   _killPlayer(player) {
     player.alive = false;
     soundFX.death();
+    if (this.game.battle) {
+      // Out for this round; the others play on without a pause
+      player.eliminated = true;
+      this.game.particles.burst(player.gridX, player.gridY, 'radial', 30);
+      return;
+    }
     const deathFire = this._generateDeathExplosion(player.gridX, player.gridY);
     this.game.explosions.push(new Explosion(deathFire, CONFIG));
     this.game.deathAnimTimer = 0.5;

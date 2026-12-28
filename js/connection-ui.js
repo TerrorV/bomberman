@@ -20,12 +20,14 @@ class ConnectionUI {
     this.joinRoomBtn = document.getElementById('btn-join-room');
     this.playersEl = document.getElementById('lobby-players');
     this.startBtn = document.getElementById('btn-start-online');
+    this.modeBtn = document.getElementById('btn-mode');
 
     this.hostBtn.addEventListener('click', () => this._startHost());
     this.joinBtn.addEventListener('click', () => this._showJoinInput());
     this.closeBtn.addEventListener('click', () => this.hide());
     this.joinRoomBtn.addEventListener('click', () => this._joinRoom());
     this.startBtn.addEventListener('click', () => this._startGame());
+    this.modeBtn.addEventListener('click', () => this._network?.setBattle(!this._network.battle));
     this.roomCodeInput.addEventListener('keydown', e => {
       if (e.key === 'Enter' && !this.joinRoomBtn.disabled) this._joinRoom();
     });
@@ -61,6 +63,7 @@ class ConnectionUI {
     this.roomCodeInput.value = '';
     this.playersEl.innerHTML = '';
     this.startBtn.style.display = 'none';
+    this.modeBtn.style.display = 'none';
     this.joinRoomBtn.disabled = false;
     this._setStatus('');
   }
@@ -130,6 +133,10 @@ class ConnectionUI {
   _renderHostLobby() {
     const playerCount = this._network.links.length + 1;
     this._renderPlayers(playerCount, 0);
+    this.modeBtn.style.display = '';
+    this.modeBtn.textContent = this._network.battle
+      ? 'Mode: Battle, last one standing (tap to change)'
+      : 'Mode: Co-op, clear the enemies (tap to change)';
     this.startBtn.style.display = playerCount > 1 ? '' : 'none';
     this.startBtn.textContent = `Start with ${playerCount} players`;
     this._setStatus(playerCount === 1 ? 'Waiting for players to join...'
@@ -190,7 +197,7 @@ class ConnectionUI {
         if (msg.type === 'lobby') {
           this.roomCodeInputWrapper.style.display = 'none';
           this._renderPlayers(msg.playerCount, msg.playerIndex);
-          this._setStatus("You're in! Waiting for the host to start...");
+          this._setStatus(`You're in! Mode: ${msg.battle ? 'Battle' : 'Co-op'}. Waiting for the host to start...`);
         }
         if (msg.type === 'start') settle(resolve, msg);
         if (msg.type === 'full') settle(reject, new Error('This room is full'));

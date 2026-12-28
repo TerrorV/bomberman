@@ -41,6 +41,11 @@ class Game {
     this._levelTransitionScore = 0;
     this._levelStartScore = 0;
 
+    // Battle mode: last one standing, instead of co-op against enemies
+    this.battle = false;
+    this.roundWinner = -1;       // player index, or -1 for a draw
+    this._roundEndTimer = 0;
+
     // Online play (see online-integration.js)
     this.network = null;
     this.connectionUI = null;
@@ -80,8 +85,11 @@ class Game {
     resizeCanvas(this.ctx.canvas);
   }
 
-  _toggleTwoPlayer() {
-    CONFIG.MULTIPLAYER_MODE = !CONFIG.MULTIPLAYER_MODE;
+  // Start screen: 1 player -> 2-player co-op -> 2-player battle -> 1 player
+  _nextMode() {
+    const wasCoop = CONFIG.MULTIPLAYER_MODE && !this.battle;
+    CONFIG.MULTIPLAYER_MODE = !this.battle;
+    this.battle = wasCoop;
     this.setupTouch();
   }
 
@@ -159,7 +167,7 @@ class Game {
       this.explosions.forEach(e => e.render(ctx, cx, cy, CONFIG));
 
       // Particles
-      if (this.gameState === 'playing' || this.gameState === 'dying') {
+      if (['playing', 'dying', 'roundover'].includes(this.gameState)) {
         this.particles.render(ctx, cx, cy, cs);
       }
 
@@ -177,7 +185,7 @@ class Game {
 
     // Start screen
     if (this.gameState === 'start') {
-      this.ui.renderStartScreen();
+      this.ui.renderStartScreen(this);
     }
 
     // Game state text
@@ -185,6 +193,7 @@ class Game {
 
     // Level transition overlay
     this.ui.renderLevelTransition(this);
+    this.ui.renderRoundOver(this);
   }
 
   update(dt) {
@@ -220,6 +229,12 @@ class Game {
         this.start();
       }
     }
+    // Battle: show the round result, then play on
+    if (this.gameState === 'roundover') {
+      this.explosions = this.explosions.filter(e => !e.update(dt));
+      this._levelTimer -= dt;
+      if (this._levelTimer <= 0) this.stateManager.nextRound();
+    }
     // Level transition countdown
     if (this.gameState === 'levelwin') {
       this._levelTimer -= dt;
@@ -243,7 +258,7 @@ class Game {
       );
       this.inputManager.updateAll();
       if (anyTab) {
-        this._toggleTwoPlayer();
+        this._nextMode();
       }
       if (anyO) {
         this.connectionUI?.show();
@@ -302,7 +317,7 @@ class Game {
        }
        // Upper half of screen (above the title): toggle mode (1P / 2P)
        if (y < canvasH / 2 - 50) {
-         this._toggleTwoPlayer();
+         this._nextMode();
          return;
        }
        // Middle area: start game

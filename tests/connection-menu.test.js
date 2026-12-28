@@ -86,7 +86,7 @@ test('host and join with a room code, using Enter', async () => {
   const code = await host.host();
   assert.equal(shown(host, 'btn-start-online'), false, 'cannot start alone');
   await client.join(code.toLowerCase());
-  assert.equal(client.status(), "You're in! Waiting for the host to start...");
+  assert.equal(client.status(), "You're in! Mode: Co-op. Waiting for the host to start...");
   assert.equal(client.game.gameState, 'start');
   await host.startOnline();
   assert.equal(host.game.gameState, 'playing');
@@ -113,6 +113,26 @@ test('four players can join; a fifth is told the room is full', async () => {
     assert.equal(side.game.localPlayerIndex, i);
     assert.equal(JSON.stringify(side.game.mapSystem.grid), grid);
   });
+});
+
+test('the host picks the mode and joiners see it', async () => {
+  const Peer = fakePeerJS();
+  const [host, client] = [menu(Peer), menu(Peer)];
+  const code = await host.host();
+  assert.match(host.element('btn-mode').textContent, /Co-op/);
+  await client.join(code);
+  host.element('btn-mode').fire('click');
+  await settle();
+  assert.match(host.element('btn-mode').textContent, /Battle/);
+  assert.match(client.status(), /Mode: Battle/);
+  await host.startOnline();
+  for (const { game } of [host, client]) {
+    assert.equal(game.battle, true);
+    assert.equal(game.enemies.length, 0);
+  }
+  host.game.network.disconnect();
+  await settle();
+  assert.equal(client.game.battle, false, 'back to normal after leaving');
 });
 
 test('leaving the lobby frees the place and renumbers the others', async () => {

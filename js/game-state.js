@@ -43,15 +43,16 @@ class GameStateManager {
     // Reset state
     this.game._levelStartScore = this.game.score;
     this.game.bombCooldown = 0;
-    this.game.timeLeft = CONFIG.GAME_TIME;
+    this.game.timeLeft = this.game.battle ? CONFIG.BATTLE_TIME : CONFIG.GAME_TIME;
+    this.game._roundEndTimer = CONFIG.ROUND_END_DELAY;
     this.game.gameState = 'playing';
     this.game.enemies = [];
     this.game.bombs = [];
     this.game.explosions = [];
     this.game.powerups = [];
 
-    // Spawn enemies
-    const count = Math.min(
+    // Spawn enemies (battles have none)
+    const count = this.game.battle ? 0 : Math.min(
       CONFIG.ENEMY_COUNT + (this.game.level - 1) * CONFIG.ENEMY_ADD_PER_LEVEL,
       CONFIG.MAX_ENEMY_COUNT
     );
@@ -72,9 +73,44 @@ class GameStateManager {
     const player = this.game.players[playerIndex];
     player.eliminated = true;
     player.alive = false;
-    if (this.game.gameState !== 'finalWin' && this.game.players.every(p => p.eliminated)) {
+    // In a battle, the round end works out who won
+    if (!this.game.battle && this.game.gameState !== 'finalWin' && this.game.players.every(p => p.eliminated)) {
       this.gameOver();
     }
+  }
+
+  /** Battle: end the round once at most one player is left, or time is up. */
+  updateBattle(dt) {
+    const alive = this.game.players.filter(p => p.alive);
+    if (alive.length <= 1) {
+      // Bombs still ticking can turn a win into a draw
+      this.game._roundEndTimer -= dt;
+      if (this.game._roundEndTimer <= 0 || alive.length === 0) this._endRound(alive[0]);
+      return;
+    }
+    this.game.timeLeft = Math.max(0, this.game.timeLeft - dt);
+    if (this.game.timeLeft === 0) this._endRound(null);
+  }
+
+  _endRound(winner) {
+    this.game.roundWinner = winner ? winner.playerIndex : -1;
+    if (winner) {
+      winner.wins++;
+      soundFX.win();
+    }
+    if (winner?.wins >= CONFIG.BATTLE_WINS) {
+      this.gameOver();
+    } else {
+      this.game._levelTimer = CONFIG.ROUND_OVER_TIME;
+      this.game.gameState = 'roundover';
+    }
+  }
+
+  /** Battle: everyone back in on a new map, keeping only the round wins. */
+  nextRound() {
+    const wins = this.game.players.map(p => p.wins);
+    this._startLevel();
+    this.game.players.forEach((p, i) => { p.wins = wins[i]; });
   }
 
   gameOver() {

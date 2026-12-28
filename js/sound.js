@@ -1,6 +1,6 @@
 // sound.js - Sound effects via Web Audio API (no external assets needed)
 class SoundFX {
-  static EFFECTS = ['place', 'explosion', 'powerUp', 'kill', 'death'];
+  static EFFECTS = ['place', 'explosion', 'powerUp', 'kill', 'death', 'win'];
 
   constructor() {
     this.ctx = null;
@@ -78,6 +78,7 @@ class SoundFX {
 
   // Victory / level complete
   win() {
+    this.onEffect?.('win');
     this._play(523, 0.15, 'sine', 0.15);
     setTimeout(() => this._play(659, 0.15, 'sine', 0.15), 100);
     setTimeout(() => this._play(784, 0.2, 'sine', 0.15), 200);

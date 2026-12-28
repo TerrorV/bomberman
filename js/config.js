@@ -76,6 +76,10 @@ const CONFIG = {
   POWERUP_BOMB: 'bomb',
   POWERUP_SPEED: 'speed',
   GAME_TIME: 300,
+  BATTLE_TIME: 120,       // seconds per battle round; a draw if it runs out
+  BATTLE_WINS: 3,         // round wins needed to win the match
+  ROUND_END_DELAY: 1,     // seconds the last survivor must stay alive to win the round
+  ROUND_OVER_TIME: 3,     // seconds the round result is shown
   MAX_LIVES: 3,
   MAX_LEVEL: 99,
   ENEMIES_PER_LEVEL: 4,

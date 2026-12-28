@@ -17,6 +17,7 @@ class NetworkManager {
   constructor(game = null) {
     this.game = game;
     this.isHost = false;
+    this.battle = false;  // host: the chosen game mode
     this.started = false; // host: the game has begun, so nobody else can join
     this.roomCode = '';
     this.ping = 0;
@@ -118,9 +119,16 @@ class NetworkManager {
     this.links.forEach((link, i) => { link.playerIndex = i + 1; });
     const playerCount = this.links.length + 1;
     for (const link of this.links) {
-      this._sendTo(link, { type: 'lobby', playerCount, playerIndex: link.playerIndex });
+      this._sendTo(link, {
+        type: 'lobby', playerCount, playerIndex: link.playerIndex, battle: this.battle,
+      });
     }
     if (this.onLobbyChange) this.onLobbyChange();
+  }
+
+  setBattle(battle) {
+    this.battle = battle;
+    this._updateLobby();
   }
 
   /** Close the room and start everyone's game. Returns the host's own game settings. */
@@ -129,6 +137,7 @@ class NetworkManager {
     const settings = {
       mapSeed: Math.floor(Math.random() * 2147483647),
       playerCount: this.links.length + 1,
+      battle: this.battle,
     };
     for (const link of this.links) {
       this._sendTo(link, { type: 'start', ...settings, playerIndex: link.playerIndex });
@@ -283,6 +292,7 @@ class NetworkManager {
       timeLeft: g.timeLeft,
       gameState: g.gameState,
       levelTimer: g._levelTimer,
+      roundWinner: g.roundWinner,
       map: g.mapSystem.serialize(),
       players: g.players.map(p => ({
         x: p.x, y: p.y,
@@ -292,6 +302,7 @@ class NetworkManager {
         eliminated: p.eliminated,
         invincible: p.invincible,
         lives: p.lives,
+        wins: p.wins,
         score: p.score,
         fireRange: p.fireRange,
         bombCount: p.bombCount,
@@ -363,10 +374,12 @@ class NetworkManager {
     g.timeLeft = state.timeLeft;
     g.gameState = state.gameState;
     g._levelTimer = state.levelTimer;
+    g.roundWinner = state.roundWinner;
     g.mapSystem.deserialize(state.map);
 
     state.players.forEach(({ moveDirX, moveDirY, ...sp }, i) => {
       const player = g.players[i];
+      if (g.battle && player.alive && !sp.alive) g.particles.burst(sp.gridX, sp.gridY, 'radial', 30);
       this._applyEntity(player, sp);
       player._moveDirX = player._lastMoveDirX = moveDirX;
       player._moveDirY = player._lastMoveDirY = moveDirY;

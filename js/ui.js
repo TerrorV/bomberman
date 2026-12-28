@@ -97,9 +97,14 @@ class UI {
       const label = `P${i + 1}${you}${player.eliminated ? ' ✗' : ''}`;
       ctx.fillText(label, x + 4, 12);
 
-      // Score
       ctx.fillStyle = '#fff';
       ctx.font = '13px monospace';
+      if (state.battle) {
+        ctx.fillText(`Wins: ${player.wins} of ${CONFIG.BATTLE_WINS}`, x + 4, 32);
+        continue;
+      }
+
+      // Score
       ctx.fillText(`Score: ${player.score || 0}`, x + 4, 28);
 
       // Lives
@@ -110,7 +115,7 @@ class UI {
   }
 
   // --- Start screen ---
-  renderStartScreen() {
+  renderStartScreen(state) {
     const ctx = this.ctx;
     const canvas = this.canvas;
 
@@ -126,9 +131,9 @@ class UI {
 
     // Mode indicator
     ctx.font = 'bold 20px Segoe UI, Arial';
-    ctx.fillStyle = CONFIG.MULTIPLAYER_MODE ? '#3498db' : '#2ecc71';
+    ctx.fillStyle = !CONFIG.MULTIPLAYER_MODE ? '#2ecc71' : state.battle ? '#e74c3c' : '#3498db';
     ctx.fillText(
-      CONFIG.MULTIPLAYER_MODE ? '2-Player Mode' : '1-Player Mode',
+      !CONFIG.MULTIPLAYER_MODE ? '1-Player' : state.battle ? '2-Player Battle' : '2-Player Co-op',
       canvas.width / 2, canvas.height / 2 - 50
     );
 
@@ -140,7 +145,7 @@ class UI {
 
     ctx.font = '16px Segoe UI, Arial';
     ctx.fillStyle = '#bbb';
-    ctx.fillText('TAB or tap mode above — Toggle 1P / 2P', canvas.width / 2, canvas.height / 2 + 50);
+    ctx.fillText('TAB or tap mode above — Change mode', canvas.width / 2, canvas.height / 2 + 50);
 
     if (CONFIG.MULTIPLAYER_MODE) {
       ctx.fillStyle = '#2ecc71';
@@ -183,7 +188,8 @@ class UI {
       this.renderGameComplete(state);
       return;
     }
-    if (state.gameState !== 'gameover' && state.gameState !== 'win') return;
+    if (state.gameState !== 'gameover') return;
+    const gameOverText = state.timeLeft <= 0 ? "TIME'S UP!" : 'GAME OVER';
     const ctx = this.ctx;
     const canvas = this.canvas;
     ctx.fillStyle = 'rgba(0,0,0,0.65)';
@@ -193,25 +199,12 @@ class UI {
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
 
-    if (CONFIG.MULTIPLAYER_MODE && state.gameState === 'gameover') {
-      // In multiplayer, show who survived
-      const alivePlayers = state.players.filter(p => p.alive && !p.eliminated);
-      if (alivePlayers.length === 1) {
-        ctx.fillText(`PLAYER ${alivePlayers[0].playerIndex + 1} WINS!`, canvas.width / 2, canvas.height / 2 - 40);
-      } else if (alivePlayers.length > 1) {
-        const names = alivePlayers.map(p => `P${p.playerIndex + 1}`).join(' & ');
-        ctx.fillText(`${names} WIN!`, canvas.width / 2, canvas.height / 2 - 40);
-      } else {
-        ctx.fillText('GAME OVER', canvas.width / 2, canvas.height / 2 - 40);
-      }
-      // Show final scores
-      ctx.font = '24px Segoe UI, Arial';
-      for (let i = 0; i < state.players.length; i++) {
-        ctx.fillStyle = CONFIG.PLAYER_COLORS[i];
-        ctx.fillText(`P${i + 1}: ${state.players[i].score || 0} pts`, canvas.width / 2, canvas.height / 2 + i * 30);
-      }
+    if (CONFIG.MULTIPLAYER_MODE) {
+      const title = state.battle ? `PLAYER ${state.roundWinner + 1} WINS THE MATCH!` : gameOverText;
+      ctx.fillText(title, canvas.width / 2, canvas.height / 2 - 40);
+      this._renderResults(state);
     } else {
-      ctx.fillText(state.gameState === 'gameover' ? 'GAME OVER' : 'YOU WIN!', canvas.width / 2, canvas.height / 2);
+      ctx.fillText(gameOverText, canvas.width / 2, canvas.height / 2);
     }
     ctx.fillStyle = '#f1c40f';
     ctx.font = '20px Segoe UI, Arial';
@@ -219,7 +212,43 @@ class UI {
       state.isOnlineClient ? 'Waiting for the host to restart...' : 'Press R or tap to play again',
       canvas.width / 2, canvas.height / 2 + Math.max(80, state.players.length * 30 + 20)
     );
-    this.renderHighScore(state);
+    if (!state.battle) this.renderHighScore(state);
+  }
+
+  // Everyone's score, or round wins in a battle
+  _renderResults(state) {
+    const { ctx, canvas } = this;
+    ctx.font = '24px Segoe UI, Arial';
+    state.players.forEach((player, i) => {
+      const result = state.battle ? `${player.wins} ${player.wins === 1 ? 'win' : 'wins'}` : `${player.score} pts`;
+      ctx.fillStyle = CONFIG.PLAYER_COLORS[i];
+      ctx.fillText(`P${i + 1}: ${result}`, canvas.width / 2, canvas.height / 2 + i * 30);
+    });
+  }
+
+  // --- Battle: round result ---
+  renderRoundOver(state) {
+    if (state.gameState !== 'roundover') return;
+    const { ctx, canvas } = this;
+    ctx.fillStyle = 'rgba(0,0,0,0.65)';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+
+    const isDraw = state.roundWinner < 0;
+    ctx.fillStyle = isDraw ? '#fff' : CONFIG.PLAYER_COLORS[state.roundWinner];
+    ctx.font = 'bold 36px Segoe UI, Arial';
+    const title = !isDraw ? `PLAYER ${state.roundWinner + 1} WINS THE ROUND!`
+      : state.timeLeft <= 0 ? "TIME'S UP! IT'S A DRAW" : "IT'S A DRAW!";
+    ctx.fillText(title, canvas.width / 2, canvas.height / 2 - 50);
+    this._renderResults(state);
+
+    ctx.fillStyle = '#bbb';
+    ctx.font = '18px Segoe UI, Arial';
+    ctx.fillText(
+      `First to ${CONFIG.BATTLE_WINS} wins. Next round in ${Math.max(1, Math.ceil(state._levelTimer))}s...`,
+      canvas.width / 2, canvas.height / 2 + state.players.length * 30 + 20
+    );
   }
 
   // --- Game complete (all levels cleared) ---

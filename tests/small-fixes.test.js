@@ -118,6 +118,8 @@ test('touch controls follow the players on this device', () => {
   assert.equal(controlled(), '0');
   t.game._onCanvasTap(360, 100); // mode switch on the start screen
   assert.equal(controlled(), '0,1');
-  t.game._onCanvasTap(360, 100);
+  t.game._onCanvasTap(360, 100); // battle
+  assert.equal(controlled(), '0,1');
+  t.game._onCanvasTap(360, 100); // back to one player
   assert.equal(controlled(), '0');
 });
