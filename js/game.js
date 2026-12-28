@@ -167,6 +167,7 @@ class Game {
   }
 
   update(dt) {
+    dt = Math.min(Math.max(dt, 0), CONFIG.MAX_FRAME_TIME);
     if (this.gameState === 'playing') {
       this._updatePlaying(dt);
     }
@@ -283,19 +284,17 @@ class Game {
     // 1. Each player moves independently
     for (const player of this.players) {
       if (!player.alive) continue;
-      // In host mode, use remote input for remote player if available
       let dir;
-      if (this.isOnlineHost && player.playerIndex !== this.localPlayerIndex && player._remoteMoveDir) {
-        dir = player._remoteMoveDir;
+      if (this.isOnlineHost && player.playerIndex !== this.localPlayerIndex) {
+        // Keep the last remote direction between messages, so speed doesn't depend on message rate
+        player._remoteInputAge += dt;
+        if (player._remoteInputAge > CONFIG.REMOTE_INPUT_TIMEOUT) player._remoteMoveDir = null;
+        dir = player._remoteMoveDir || { dx: 0, dy: 0 };
       } else {
         dir = player.input.moveDir;
       }
       if (dir.dx !== 0 || dir.dy !== 0) {
-        player.move(dir.dx, dir.dy, this.mapSystem, (gx, gy) => this._isBlocked(gx, gy, player));
-      }
-      // Clear remote move dir after consuming it (remote player stops unless new input arrives)
-      if (this.isOnlineHost && player.playerIndex !== this.localPlayerIndex) {
-        player._remoteMoveDir = null;
+        player.move(dir.dx, dir.dy, dt, this.mapSystem, (gx, gy) => this._isBlocked(gx, gy, player));
       }
     }
 

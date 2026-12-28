@@ -3,8 +3,10 @@ const CONFIG = {
   COLS: 15,
   ROWS: 13,
   CELL_SIZE: 48,
-  PLAYER_SPEED: 3,
+  PLAYER_SPEED: 180, // pixels per second
   PLAYER_SPEED_BOOST: 1.5,
+  MAX_FRAME_TIME: 0.1, // seconds; longer pauses (e.g. a hidden tab) are not simulated
+  REMOTE_INPUT_TIMEOUT: 0.25, // seconds before an online player stops if their input stops arriving
   ENEMY_SPEED: 1.5,
   ENEMY_COUNT: 4,
   MAX_ENEMY_COUNT: 20,

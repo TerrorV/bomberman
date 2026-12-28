@@ -10,6 +10,8 @@ class Player {
     this.eliminated = false;
     this.networkMoveDir = null;
     this.networkBomb = false;
+    this._remoteMoveDir = null; // online host: last direction received for this player
+    this._remoteInputAge = 0;   // seconds since it arrived
     this.reset();
   }
 
@@ -82,7 +84,7 @@ class Player {
            gy >= Math.floor((this.y + r) / cs) && gy <= Math.floor((this.y + cs - r) / cs);
   }
 
-  move(dx, dy, map, isBlocked) {
+  move(dx, dy, dt, map, isBlocked) {
     this._moveDirX = dx;
     this._moveDirY = dy;
     this._lastMoveDirX = dx;
@@ -93,9 +95,9 @@ class Player {
       dx *= 0.7071;
       dy *= 0.7071;
     }
-    const speed = this.getEffectiveSpeed();
-    const newX = this.x + dx * speed;
-    const newY = this.y + dy * speed;
+    const distance = this.getEffectiveSpeed() * dt;
+    const newX = this.x + dx * distance;
+    const newY = this.y + dy * distance;
     const cs = this.config.CELL_SIZE;
     const r = this._bodyInset;
 

@@ -309,7 +309,10 @@ class NetworkManager {
     const remotePlayer = this.game?.players?.[remoteIdx];
     if (!remotePlayer) return;
     // Store remote input directly on player object (game.js reads player._remoteMoveDir)
-    if (moveDir) remotePlayer._remoteMoveDir = moveDir;
+    if (moveDir) {
+      remotePlayer._remoteMoveDir = moveDir;
+      remotePlayer._remoteInputAge = 0;
+    }
     if (bombDown !== undefined) remotePlayer._remoteBombDown = bombDown;
   }
 
